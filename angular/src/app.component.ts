@@ -66,6 +66,7 @@ export class AppComponent implements OnInit,OnDestroy {
   readonly notice = signal('');
   readonly username = signal('admin');
   readonly password = signal('');
+  readonly passwordVisible = signal(false);
   readonly setupToken=signal('');
   readonly setupPassword=signal('');
   readonly setupRepeat=signal('');
@@ -249,6 +250,7 @@ export class AppComponent implements OnInit,OnDestroy {
     this.sessionCheckId++;
     this.session.set({authenticated:false,setupRequired:false});
     this.clearReadings();
+    this.passwordVisible.set(false);
     this.password.set('');
     this.cancelSetup();
     this.menuOpen.set(false);
@@ -331,6 +333,7 @@ export class AppComponent implements OnInit,OnDestroy {
     this.logoutPending.set(false);
     this.session.set({authenticated:false,setupRequired:false});
     this.clearReadings();
+    this.passwordVisible.set(false);
     this.password.set('');
     this.cancelSetup();
     this.menuOpen.set(false);
@@ -342,6 +345,7 @@ export class AppComponent implements OnInit,OnDestroy {
   async login(event: Event): Promise<void> {
     event.preventDefault();
     if(!this.loginAllowed())return;
+    this.passwordVisible.set(false);
     const epoch=this.authEpoch;
     this.submitting.set(true);
     this.error.set('');

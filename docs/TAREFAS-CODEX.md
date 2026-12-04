@@ -1,3 +1,11 @@
+### 2026-12-03 — Mostrar ou ocultar a senha do login Angular
+
+A senha começa oculta. **Mostrar senha** alterna apenas o campo preenchido
+no navegador e não envia nenhuma requisição. A senha volta a ficar oculta
+ao enviar o login ou encerrar a sessão. Não há recuperação de senha nem
+mudança na autenticação, no armazenamento ou nos segredos da VPS.
+Frontend e VPS não publicados por esta branch.
+
 ### 2026-11-14 — Auditoria de alinhamento e correções conservadoras (branch em revisão)
 
 **Escopo:** leitura de `api.mjs`, executor/política Docker, segredos, PostgreSQL

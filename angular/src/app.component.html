@@ -96,7 +96,19 @@
             <p>Use suas credenciais existentes. A senha não fica armazenada no Angular.</p>
             <form (submit)="login($event)">
               <label>Usuário<input [value]="username()" (input)="username.set($any($event.target).value)" autocomplete="username" required [disabled]="!loginAllowed()"></label>
-              <label>Senha<input type="password" [value]="password()" (input)="password.set($any($event.target).value)" autocomplete="current-password" required [disabled]="!loginAllowed()"></label>
+              <div class="login-password">
+                <label for="login-password">Senha</label>
+                <div class="login-password-controls">
+                  <input id="login-password" [type]="passwordVisible() ? 'text' : 'password'"
+                    [value]="password()" (input)="password.set($any($event.target).value)"
+                    autocomplete="current-password" autocapitalize="none" [spellcheck]="false"
+                    required [disabled]="!loginAllowed()">
+                  <button type="button" class="secondary" aria-controls="login-password"
+                    [disabled]="!loginAllowed()" (click)="passwordVisible.set(!passwordVisible())">
+                    {{passwordVisible() ? 'Ocultar senha' : 'Mostrar senha'}}
+                  </button>
+                </div>
+              </div>
               <button type="submit" class="primary" [disabled]="!loginAllowed() || !password()">{{submitting() ? 'Entrando...' : 'Entrar'}}</button>
             </form>
           }
