@@ -1,3 +1,7 @@
+### 2026-12-05 — CH Blender one-shot (branch em revisão)
+
+**Código criado:** primeira prova de capacidade isolada, baseada na imagem CH 5.3.0 imutável, com admissão, lock, limites e limpeza do próprio container. Guia [CH Blender](CH-BLENDER-ONE-SHOT.md). Base `84b95c318343`. **CI:** pendente. **Frontend publicado:** não. **VPS instalada/validada:** não. Nenhum receiver, política, deploy ou serviço modificado. Integração OIDC/status e render real dependem de homologação posterior. Sem merge automático.
+
 ### 2026-12-03 — Mostrar ou ocultar a senha do login Angular
 
 A senha começa oculta. **Mostrar senha** alterna apenas o campo preenchido
