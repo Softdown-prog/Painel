@@ -6,6 +6,7 @@ on:
       - 'operations/ch_blender_*.py'
       - 'operations/ch_blender_catalog/**'
       - 'operations/test_ch_blender_source_plan.py'
+      - 'operations/test_ch_blender_queue.py'
       - 'operations/fixtures/ch_blender/**'
       - 'operations/test_ch_blender_probe.py'
       - 'operations/test_ch_blender_remote.py'
@@ -22,6 +23,7 @@ on:
       - 'operations/ch_blender_*.py'
       - 'operations/ch_blender_catalog/**'
       - 'operations/test_ch_blender_source_plan.py'
+      - 'operations/test_ch_blender_queue.py'
       - 'operations/fixtures/ch_blender/**'
       - 'operations/test_ch_blender_probe.py'
       - 'operations/test_ch_blender_remote.py'
@@ -67,6 +69,8 @@ jobs:
 
       - name: Test immutable source plans
         run: python3 -m unittest discover -s operations -p test_ch_blender_source_plan.py -v
+      - name: Persistent planning queue regressions
+        run: python3 -m unittest discover -s operations -p test_ch_blender_queue.py -v
   real-source-plan:
     runs-on: ubuntu-24.04
     timeout-minutes: 5
@@ -93,3 +97,21 @@ jobs:
           test "$(git -C pinned-ch rev-parse HEAD)" = 5db3ad87b1a584d4b3945c9cf810173e2981048d
           test "$(git -C pinned-kit rev-parse HEAD)" = fcf46d2efde4c8b6a37fc62d58a0019ae914f3d5
           python3 operations/ch_blender_source_plan.py --asset coral-crab --ch-root pinned-ch --kit-root pinned-kit
+
+      - name: Register real verified sources twice, without execution
+        run: |
+          set -euo pipefail
+          tmp="$(mktemp -d)"
+          trap 'rm -rf "$tmp"' EXIT
+          python3 operations/ch_blender_queue_cli.py --db "$tmp/queue.sqlite" enqueue --asset coral-crab --ch-root pinned-ch --kit-root pinned-kit > "$tmp/first.json"
+          python3 operations/ch_blender_queue_cli.py --db "$tmp/queue.sqlite" enqueue --asset coral-crab --ch-root pinned-ch --kit-root pinned-kit --priority high > "$tmp/second.json"
+          python3 operations/ch_blender_queue_cli.py --db "$tmp/queue.sqlite" next > "$tmp/next.json"
+          python3 - "$tmp" <<'PY'
+          import json,sys
+          from pathlib import Path
+          p=Path(sys.argv[1])
+          a,b,n=(json.loads((p/(x+'.json')).read_text()) for x in ('first','second','next'))
+          assert a['created'] is True and b['created'] is False and a['task']==b['task']==n['task']
+          assert n['task']['state']=='blocked' and n['task']['executionAllowed'] is False
+          print(json.dumps({'registered':1,'duplicatesSkipped':1,'task':n['task']},separators=(',',':')))
+          PY

@@ -1,6 +1,10 @@
+### 2026-12-05 — CH Blender: fila persistente de planejamento (main)
+
+**Base:** `0e898dd0002e`, quatro workflows verdes (47572569720, 47572569735, 47572569682, 47572569741). **Código criado:** SQLite dedicado, deduplicação transacional de conteúdo verificado, prioridades FIFO, histórico, cancelamento terminal, limites e CLI local. **CI novo:** pendente. **Frontend publicado:** não confirmado. **VPS instalada/validada:** não. Sem worker, sem render, sem mudanças no broker ou política real. Registro permanece bloqueado; homologação e execução remota futuras. Guia [CH Blender](CH-BLENDER-ONE-SHOT.md).
+
 ### 2026-12-05 — CH Blender: contrato de fontes da fila (main)
 
-**Base:** `a09dbcea8d8a`, CI específico 47566610462, Console CI 47566610395, Rust 47566610366 e admissão Docker 47566610365 verdes. **Código criado:** catálogo imutável para coral-crab, validação de 13 blobs e identidade SHA-256 para futura deduplicação, CI com fontes reais e fixtures. **CI novo:** pendente. **Frontend publicado:** não confirmado. **VPS instalada/validada:** não. Nenhuma execução/receita publicada, nem alteração do broker instalado. Fila persistente e homologação real pendentes.
+**Base:** `a09dbcea8d8a`, CI específico 47566610462, Console CI 47566610395, Rust 47566610366 e admissão Docker 47566610365 verdes. **Código criado:** catálogo imutável para coral-crab, validação de 13 blobs e identidade SHA-256 para futura deduplicação, CI com fontes reais e fixtures. **CI novo:** quatro workflows verdes, 71 testes específicos + fontes reais. **Frontend publicado:** não confirmado. **VPS instalada/validada:** não. Nenhuma execução/receita publicada, nem alteração do broker instalado. Fila persistente e homologação real pendentes.
 
 ### 2026-12-05 — CH Blender: correção do CI após integração na main
 
