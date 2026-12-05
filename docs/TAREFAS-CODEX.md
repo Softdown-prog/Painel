@@ -1,6 +1,10 @@
+### 2026-12-05 — CH Blender: instalador local (branch em revisão)
+
+**Base:** `4f8ffdd47b98`, [CI da ponte 47557415998](https://github.com/Softdown-prog/Painel/actions/runs/47557415998), 43/43. **Código criado:** instalador root local, comparação de blobs, backup privado, lock, instalação desabilitada, ativação separada e rollback. **CI do instalador:** pendente. **Frontend publicado:** não. **VPS instalada/validada:** não. Nenhum SSH, serviço ou política real alterado. Guia [CH Blender](CH-BLENDER-ONE-SHOT.md). Sem merge automático.
+
 ### 2026-12-05 — CH Blender: ponte autenticada (branch em revisão)
 
-**Base:** `5db28fcf6416`, prova isolada CI [47555764174](https://github.com/Softdown-prog/Painel/actions/runs/47555764174), 10/10. **Código criado:** operação ch_blender restrita a workflow manual main, ambiente dedicado, política desabilitada, recibo durável por run (sem tentativa), check/probe/status e propagação de falha. **CI da ponte:** pendente. **Frontend publicado:** não. **VPS instalada/validada:** não. Sem alteração de SSH, políticas reais ou serviços. Instalação e revisão de ambiente ainda pendentes; sem merge automático.
+**Base:** `5db28fcf6416`, prova isolada CI [47555764174](https://github.com/Softdown-prog/Painel/actions/runs/47555764174), 10/10. **Código criado:** operação ch_blender restrita a workflow manual main, ambiente dedicado, política desabilitada, recibo durável por run (sem tentativa), check/probe/status e propagação de falha. **CI da ponte:** 43/43 aprovados — run 47557415998. **Frontend publicado:** não. **VPS instalada/validada:** não. Sem alteração de SSH, políticas reais ou serviços. Instalação e revisão de ambiente ainda pendentes; sem merge automático.
 
 ### 2026-12-05 — CH Blender one-shot (branch em revisão)
 
