@@ -50,7 +50,7 @@ sudo python3 -I operations/ch_blender_upgrade.py disable --confirm DISABLE:ch-bl
 sudo python3 -I operations/ch_blender_upgrade.py rollback --confirm ROLLBACK:ch-blender
 ```
 
-A instalação mantém enabled=false; ativação é separada e manual. A checagem do ambiente protegido/revisores é responsabilidade do operador; o script não consulta GitHub. Backup root-only em /var/lib/vps-operations/ch-blender-upgrade-v1.json contém política real, não publicar nem enviar como artefato. Rollback conserva bytes originais, não toca audit.sqlite, e recusa alterações concorrentes de política ou módulos. A operação check é somente leitura, não bloqueia tarefas. O instalador não importa imagem nem inicia probe. Ainda não executado na VPS. Testes usam filesystem temporário, baseline real do Git e falhas injetadas. O workflow remoto só existe operacionalmente após merge e habilitação autorizada.
+A instalação mantém enabled=false; ativação é separada e manual. A checagem do ambiente protegido/revisores é responsabilidade do operador; o script não consulta GitHub. Backup root-only em /var/lib/vps-operations/ch-blender-upgrade-v1.json contém política real, não publicar nem enviar como artefato. Rollback conserva bytes originais, não toca audit.sqlite, e recusa alterações concorrentes de política ou módulos. A operação check é somente leitura, não bloqueia tarefas. O instalador não importa imagem nem inicia probe. Ainda não executado na VPS. Testes usam filesystem temporário, fixture imutável do blob real e falhas injetadas; funcionam sem histórico Git. O workflow remoto só existe operacionalmente após merge e habilitação autorizada.
 
 ## Homologação de capacidade — quarta fatia
 
@@ -62,3 +62,7 @@ A operação probe passou a coletar duas fotografias do estado Docker, dentro do
 2. Operador executa check/install do instalador atualizado (5 módulos fixados), mantém gate desabilitado, importa imagem exata pelo mecanismo administrativo autorizado. Confirmar os serviços esperados ativos e saudáveis, inclusive HTTP, antes de enable.
 3. Autorizar workflow manual check; somente com resultado pass executar probe com confirmação. Conferir recibo: exitCode 0, chBlender.status pass, qualification.status pass, mesma contagem de serviços, zero perdas/restarts/alterações, headroom suficiente, cleanup removed-own-container. Repetir a verificação externa de saúde. Guardar o ID e artefato de recibo, sem backup privado.
 4. Em caso de bloqueio ou falha, não repetir automaticamente. Consultar status, investigar causa, desabilitar ou rollback quando autorizado. A homologação real é condição para conectar a fila de sprites; nenhuma promoção automática. A política permanece desabilitada nesta branch.
+
+## Correção do CI geral após integração na main
+
+Runs 47563827140 (Console CI) e 47563827114 (staging) falharam nos nove testes do instalador porque o checkout raso não contém a revisão ancestral. A fixture `operations/fixtures/ch_blender/receiver-baseline.txt` é o blob original 6e006aab188f8444b5d390c39ce5d1eec4145f3b, sem edição e sem execução. Os testes continuam exigindo o mesmo hash; nenhum requisito de segurança do instalador foi alterado. Workflow específico passa a incluir main. Nenhuma alteração de runtime ou instalação na VPS.

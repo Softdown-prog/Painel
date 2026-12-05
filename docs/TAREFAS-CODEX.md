@@ -1,6 +1,10 @@
+### 2026-12-05 — CH Blender: correção do CI após integração na main
+
+**Integração:** `45c555ece0ba`, CI específico 63/63 [47563657738](https://github.com/Softdown-prog/Painel/actions/runs/47563657738). Console CI 47563827140 e staging 47563827114 falharam exclusivamente nos nove testes do instalador que exigiam histórico Git ausente no checkout raso. **Correção:** fixture byte-idêntica da baseline revisada, mantendo validação do hash e testes; CI específico também em main. **CI novo:** pendente. **Frontend publicado:** não confirmado. **VPS instalada/validada:** não. Nenhuma mudança de runtime ou política de produção.
+
 ### 2026-12-05 — CH Blender: preparação da homologação (branch em revisão)
 
-**Base:** `4c841710c4e8`, [CI instalador 47562048366](https://github.com/Softdown-prog/Painel/actions/runs/47562048366), 52/52. **Código criado:** prova com inventário antes/depois, checagem de reinício, saúde Docker e margem pós-render, recibo compacto, instalador atualizado. **CI da homologação:** pendente. **Frontend publicado:** não. **VPS instalada/validada:** não. Sem merge, deploy, alteração de política real ou serviços. Healthcheck Docker é evidência parcial, não teste HTTP. Próximo aceite exige instalação autorizada e probe real; fila de criaturas ainda bloqueada.
+**Base:** `4c841710c4e8`, [CI instalador 47562048366](https://github.com/Softdown-prog/Painel/actions/runs/47562048366), 52/52. **Código criado:** prova com inventário antes/depois, checagem de reinício, saúde Docker e margem pós-render, recibo compacto, instalador atualizado. **CI da homologação:** 63/63 aprovados — run 47563657738. **Frontend publicado:** não. **VPS instalada/validada:** não. Sem merge, deploy, alteração de política real ou serviços. Healthcheck Docker é evidência parcial, não teste HTTP. Próximo aceite exige instalação autorizada e probe real; fila de criaturas ainda bloqueada.
 
 ### 2026-12-05 — CH Blender: instalador local (branch em revisão)
 

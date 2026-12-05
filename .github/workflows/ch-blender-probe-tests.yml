@@ -1,9 +1,10 @@
 name: CH Blender one-shot contracts
 on:
   push:
-    branches: ['feat/ch-blender-probe-20261205']
+    branches: [main, 'feat/ch-blender-probe-20261205']
     paths:
       - 'operations/ch_blender_*.py'
+      - 'operations/fixtures/ch_blender/**'
       - 'operations/test_ch_blender_probe.py'
       - 'operations/test_ch_blender_remote.py'
       - 'operations/test_ch_blender_upgrade.py'
@@ -17,6 +18,7 @@ on:
   pull_request:
     paths:
       - 'operations/ch_blender_*.py'
+      - 'operations/fixtures/ch_blender/**'
       - 'operations/test_ch_blender_probe.py'
       - 'operations/test_ch_blender_remote.py'
       - 'operations/test_ch_blender_upgrade.py'
@@ -37,7 +39,6 @@ jobs:
       - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
         with:
           persist-credentials: false
-          fetch-depth: 0
       - name: Test offline admission and lifecycle
         run: |
           python3 -m py_compile operations/ch_blender_admission.py operations/ch_blender_probe.py
