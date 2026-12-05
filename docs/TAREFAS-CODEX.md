@@ -1,6 +1,10 @@
+### 2026-12-05 — CH Blender: contrato de fontes da fila (main)
+
+**Base:** `a09dbcea8d8a`, CI específico 47566610462, Console CI 47566610395, Rust 47566610366 e admissão Docker 47566610365 verdes. **Código criado:** catálogo imutável para coral-crab, validação de 13 blobs e identidade SHA-256 para futura deduplicação, CI com fontes reais e fixtures. **CI novo:** pendente. **Frontend publicado:** não confirmado. **VPS instalada/validada:** não. Nenhuma execução/receita publicada, nem alteração do broker instalado. Fila persistente e homologação real pendentes.
+
 ### 2026-12-05 — CH Blender: correção do CI após integração na main
 
-**Integração:** `45c555ece0ba`, CI específico 63/63 [47563657738](https://github.com/Softdown-prog/Painel/actions/runs/47563657738). Console CI 47563827140 e staging 47563827114 falharam exclusivamente nos nove testes do instalador que exigiam histórico Git ausente no checkout raso. **Correção:** fixture byte-idêntica da baseline revisada, mantendo validação do hash e testes; CI específico também em main. **CI novo:** pendente. **Frontend publicado:** não confirmado. **VPS instalada/validada:** não. Nenhuma mudança de runtime ou política de produção.
+**Integração:** `45c555ece0ba`, CI específico 63/63 [47563657738](https://github.com/Softdown-prog/Painel/actions/runs/47563657738). Console CI 47563827140 e staging 47563827114 falharam exclusivamente nos nove testes do instalador que exigiam histórico Git ausente no checkout raso. **Correção:** fixture byte-idêntica da baseline revisada, mantendo validação do hash e testes; CI específico também em main. **CI novo:** quatro workflows aprovados (47566610462, 47566610395, 47566610366, 47566610365). **Frontend publicado:** não confirmado. **VPS instalada/validada:** não. Nenhuma mudança de runtime ou política de produção.
 
 ### 2026-12-05 — CH Blender: preparação da homologação (branch em revisão)
 

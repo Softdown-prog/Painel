@@ -4,6 +4,8 @@ on:
     branches: [main, 'feat/ch-blender-probe-20261205']
     paths:
       - 'operations/ch_blender_*.py'
+      - 'operations/ch_blender_catalog/**'
+      - 'operations/test_ch_blender_source_plan.py'
       - 'operations/fixtures/ch_blender/**'
       - 'operations/test_ch_blender_probe.py'
       - 'operations/test_ch_blender_remote.py'
@@ -18,6 +20,8 @@ on:
   pull_request:
     paths:
       - 'operations/ch_blender_*.py'
+      - 'operations/ch_blender_catalog/**'
+      - 'operations/test_ch_blender_source_plan.py'
       - 'operations/fixtures/ch_blender/**'
       - 'operations/test_ch_blender_probe.py'
       - 'operations/test_ch_blender_remote.py'
@@ -60,3 +64,32 @@ jobs:
         run: |
           python3 -m py_compile operations/ch_blender_qualification.py
           python3 -m unittest discover -s operations -p test_ch_blender_qualification.py -v
+
+      - name: Test immutable source plans
+        run: python3 -m unittest discover -s operations -p test_ch_blender_source_plan.py -v
+  real-source-plan:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          repository: Softdown-prog/Ch_blender
+          ref: 5db3ad87b1a584d4b3945c9cf810173e2981048d
+          path: pinned-ch
+          persist-credentials: false
+          sparse-checkout: tools/terrania
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          repository: Softdown-prog/Terrania
+          ref: fcf46d2efde4c8b6a37fc62d58a0019ae914f3d5
+          path: pinned-kit
+          persist-credentials: false
+          sparse-checkout: scripts/sprites3d
+      - name: Verify real pinned source bytes without importing them
+        run: |
+          test "$(git -C pinned-ch rev-parse HEAD)" = 5db3ad87b1a584d4b3945c9cf810173e2981048d
+          test "$(git -C pinned-kit rev-parse HEAD)" = fcf46d2efde4c8b6a37fc62d58a0019ae914f3d5
+          python3 operations/ch_blender_source_plan.py --asset coral-crab --ch-root pinned-ch --kit-root pinned-kit
