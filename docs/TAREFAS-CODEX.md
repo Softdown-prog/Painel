@@ -1,6 +1,10 @@
+### 2026-12-05 — CH Blender: preparação da homologação (branch em revisão)
+
+**Base:** `4c841710c4e8`, [CI instalador 47562048366](https://github.com/Softdown-prog/Painel/actions/runs/47562048366), 52/52. **Código criado:** prova com inventário antes/depois, checagem de reinício, saúde Docker e margem pós-render, recibo compacto, instalador atualizado. **CI da homologação:** pendente. **Frontend publicado:** não. **VPS instalada/validada:** não. Sem merge, deploy, alteração de política real ou serviços. Healthcheck Docker é evidência parcial, não teste HTTP. Próximo aceite exige instalação autorizada e probe real; fila de criaturas ainda bloqueada.
+
 ### 2026-12-05 — CH Blender: instalador local (branch em revisão)
 
-**Base:** `4f8ffdd47b98`, [CI da ponte 47557415998](https://github.com/Softdown-prog/Painel/actions/runs/47557415998), 43/43. **Código criado:** instalador root local, comparação de blobs, backup privado, lock, instalação desabilitada, ativação separada e rollback. **CI do instalador:** pendente. **Frontend publicado:** não. **VPS instalada/validada:** não. Nenhum SSH, serviço ou política real alterado. Guia [CH Blender](CH-BLENDER-ONE-SHOT.md). Sem merge automático.
+**Base:** `4f8ffdd47b98`, [CI da ponte 47557415998](https://github.com/Softdown-prog/Painel/actions/runs/47557415998), 43/43. **Código criado:** instalador root local, comparação de blobs, backup privado, lock, instalação desabilitada, ativação separada e rollback. **CI do instalador:** 52/52 aprovados — run 47562048366. **Frontend publicado:** não. **VPS instalada/validada:** não. Nenhum SSH, serviço ou política real alterado. Guia [CH Blender](CH-BLENDER-ONE-SHOT.md). Sem merge automático.
 
 ### 2026-12-05 — CH Blender: ponte autenticada (branch em revisão)
 
@@ -8,7 +12,7 @@
 
 ### 2026-12-05 — CH Blender one-shot (branch em revisão)
 
-**Código criado:** primeira prova de capacidade isolada, baseada na imagem CH 5.3.0 imutável, com admissão, lock, limites e limpeza do próprio container. Guia [CH Blender](CH-BLENDER-ONE-SHOT.md). Base `84b95c318343`. **CI:** pendente. **Frontend publicado:** não. **VPS instalada/validada:** não. Nenhum receiver, política, deploy ou serviço modificado. Integração OIDC/status e render real dependem de homologação posterior. Sem merge automático.
+**Código criado:** primeira prova de capacidade isolada, baseada na imagem CH 5.3.0 imutável, com admissão, lock, limites e limpeza do próprio container. Guia [CH Blender](CH-BLENDER-ONE-SHOT.md). Base `84b95c318343`. **CI:** 10/10 aprovados — run 47555764174. **Frontend publicado:** não. **VPS instalada/validada:** não. Nenhum receiver, política, deploy ou serviço modificado. Integração OIDC/status e render real dependem de homologação posterior. Sem merge automático.
 
 ### 2026-12-03 — Mostrar ou ocultar a senha do login Angular
 

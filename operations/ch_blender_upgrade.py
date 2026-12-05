@@ -14,8 +14,9 @@ from pathlib import Path
 BASE = "6e006aab188f8444b5d390c39ce5d1eec4145f3b"
 PAYLOAD = {
     "ch_blender_admission.py": "42cab480e70dfc95f9cbe64e2b6cca4baa6ba7bc",
-    "ch_blender_probe.py": "580e9de9c151a7cbdc86d09c607963d7fb68fc2d",
-    "ch_blender_remote.py": "d67f72b2494526a3899dd97eaa49728d709f76a1",
+    "ch_blender_qualification.py": "908f9d80deda3ff869fdc06b203f2b465f33c179",
+    "ch_blender_probe.py": "500e4b2f09c619e9ea293af40e061da6134a2f37",
+    "ch_blender_remote.py": "2dc22b6273c6a59d112e6d9ebf327abb17b3d988",
     "receiver.py": "a2c7f6816dcb8a205329ed1db2ad856883033be6",
 }
 REPO = "1433232532"

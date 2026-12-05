@@ -7,6 +7,7 @@ on:
       - 'operations/test_ch_blender_probe.py'
       - 'operations/test_ch_blender_remote.py'
       - 'operations/test_ch_blender_upgrade.py'
+      - 'operations/test_ch_blender_qualification.py'
       - 'operations/receiver.py'
       - 'operations/client.py'
       - 'operations/policy.example.json'
@@ -19,6 +20,7 @@ on:
       - 'operations/test_ch_blender_probe.py'
       - 'operations/test_ch_blender_remote.py'
       - 'operations/test_ch_blender_upgrade.py'
+      - 'operations/test_ch_blender_qualification.py'
       - 'operations/receiver.py'
       - 'operations/client.py'
       - 'operations/policy.example.json'
@@ -52,3 +54,8 @@ jobs:
         run: |
           python3 -m py_compile operations/ch_blender_upgrade.py
           python3 -m unittest discover -s operations -p test_ch_blender_upgrade.py -v
+
+      - name: Verify before and after capacity qualification
+        run: |
+          python3 -m py_compile operations/ch_blender_qualification.py
+          python3 -m unittest discover -s operations -p test_ch_blender_qualification.py -v

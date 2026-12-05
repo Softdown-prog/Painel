@@ -96,6 +96,11 @@ class RemoteTests(unittest.TestCase):
                 self.assertNotIn("message",result)
                 self.assertNotIn("containerId",result)
 
+    def test_qualification_forwarded(self):
+        evidence={"status":"error","checks":{"sameRunningInventory":False}}
+        with patch("ch_blender_remote.locked_probe",return_value={"status":"error","qualification":evidence}):
+            self.assertEqual(run_operation(PROBE,claims(),self.db)["qualification"],evidence)
+
     def test_status_never_runs_probe(self):
         with patch("ch_blender_remote.locked_probe") as run:
             self.assertEqual(run_operation({"action":"status","confirm":"","runId":"12345"},claims(),self.db)["status"],"unknown")

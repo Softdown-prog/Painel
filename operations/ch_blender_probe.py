@@ -12,6 +12,7 @@ import subprocess
 from pathlib import Path
 
 from ch_blender_admission import assess, create_args, IMAGE, NAME
+from ch_blender_qualification import qualify, snapshot
 
 LOCK = Path("/run/lock/panel-ch-blender-probe.lock")
 CID = re.compile(r"[0-9a-f]{64}")
@@ -111,7 +112,7 @@ def locked_probe():
     fd=os.open(LOCK,os.O_CREAT|os.O_RDWR|os.O_NOFOLLOW,0o600)
     with os.fdopen(fd,"w") as lock:
         fcntl.flock(lock,fcntl.LOCK_EX|fcntl.LOCK_NB)
-        return run_probe()
+        return qualify(lambda: snapshot(command),run_probe)
 
 
 def main():

@@ -56,5 +56,5 @@ def run_operation(args, claims, db):
         raw = host_check() if action == "check" else locked_probe()
         # Explicit allowlist: no exception text, container IDs, raw logs or paths.
         result = {k:raw[k] for k in ("status","checks","availableMiB","freeDiskMiB",
-                    "onlineCPUs","scope","admission","probe","stage","code","cleanup") if k in raw}
+                    "onlineCPUs","scope","admission","probe","stage","code","cleanup","qualification") if k in raw}
     return {"contract":CONTRACT,"action":action,**result}
