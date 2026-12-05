@@ -107,6 +107,13 @@ def run_probe(check=host_check,invoke=command):
     return result
 
 
+def locked_probe():
+    fd=os.open(LOCK,os.O_CREAT|os.O_RDWR|os.O_NOFOLLOW,0o600)
+    with os.fdopen(fd,"w") as lock:
+        fcntl.flock(lock,fcntl.LOCK_EX|fcntl.LOCK_NB)
+        return run_probe()
+
+
 def main():
     p=argparse.ArgumentParser(description=__doc__)
     p.add_argument("action",choices=("check","probe"))
@@ -118,10 +125,7 @@ def main():
         else:
             if args.confirm!="RUN:ch-blender-probe" or os.geteuid()!=0:
                 raise ValueError("Local administrator confirmation required")
-            fd=os.open(LOCK,os.O_CREAT|os.O_RDWR|os.O_NOFOLLOW,0o600)
-            with os.fdopen(fd,"w") as lock:
-                fcntl.flock(lock,fcntl.LOCK_EX|fcntl.LOCK_NB)
-                result=run_probe()
+            result=locked_probe()
     except (OSError,RuntimeError,ValueError,KeyError,TypeError,subprocess.TimeoutExpired) as exc:
         result={"contract":"PANEL_CH_BLENDER_PROBE_V1","status":"error","code":"CH_PROBE_ADMISSION","message":str(exc)[:160]}
     print(json.dumps(result,separators=(",",":")))

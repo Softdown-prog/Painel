@@ -111,7 +111,12 @@ def main():
     operation = os.environ.get('VPS_OPERATION', 'inventory')
     project = os.environ.get('VPS_PROJECT', 'infrastructure')
     request_id = os.environ['GITHUB_RUN_ID'] + '-' + os.environ['GITHUB_RUN_ATTEMPT'] + '-' + operation + '-' + project
-    if operation == 'code_mcp':
+    if operation == 'ch_blender':
+        # A rerun/transport retry is the same operation, not a new probe.
+        request_id = os.environ['GITHUB_RUN_ID'] + '-ch_blender-infrastructure'
+        args = {'action': os.environ['VPS_ACTION'], 'confirm': os.environ.get('VPS_CONFIRM',''),
+                'runId': os.environ.get('VPS_CH_RUN_ID','')}
+    elif operation == 'code_mcp':
         requested = json.loads(os.environ.get('VPS_IMAGES', '{}'))
         args = {'action': os.environ['VPS_ACTION'],
                 'image': requested.get('image',''),

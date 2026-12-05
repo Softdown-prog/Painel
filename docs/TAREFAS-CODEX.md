@@ -1,3 +1,7 @@
+### 2026-12-05 — CH Blender: ponte autenticada (branch em revisão)
+
+**Base:** `5db28fcf6416`, prova isolada CI [47555764174](https://github.com/Softdown-prog/Painel/actions/runs/47555764174), 10/10. **Código criado:** operação ch_blender restrita a workflow manual main, ambiente dedicado, política desabilitada, recibo durável por run (sem tentativa), check/probe/status e propagação de falha. **CI da ponte:** pendente. **Frontend publicado:** não. **VPS instalada/validada:** não. Sem alteração de SSH, políticas reais ou serviços. Instalação e revisão de ambiente ainda pendentes; sem merge automático.
+
 ### 2026-12-05 — CH Blender one-shot (branch em revisão)
 
 **Código criado:** primeira prova de capacidade isolada, baseada na imagem CH 5.3.0 imutável, com admissão, lock, limites e limpeza do próprio container. Guia [CH Blender](CH-BLENDER-ONE-SHOT.md). Base `84b95c318343`. **CI:** pendente. **Frontend publicado:** não. **VPS instalada/validada:** não. Nenhum receiver, política, deploy ou serviço modificado. Integração OIDC/status e render real dependem de homologação posterior. Sem merge automático.

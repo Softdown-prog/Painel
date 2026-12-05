@@ -1,0 +1,64 @@
+name: CH Blender - approved VPS capacity probe
+on:
+  workflow_dispatch:
+    inputs:
+      action:
+        description: Operação autorizada
+        type: choice
+        options: [check, probe, status]
+        required: true
+      confirm:
+        description: Para probe, escrever RUN:ch-blender-probe
+        type: string
+        required: false
+      run_id:
+        description: Número da execução anterior (somente status)
+        type: string
+        required: false
+permissions:
+  contents: read
+concurrency:
+  group: vps-ch-blender
+  cancel-in-progress: false
+jobs:
+  approved-probe:
+    if: github.repository == 'Softdown-prog/Painel' && github.ref == 'refs/heads/main' && github.event_name == 'workflow_dispatch'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    environment: vps-ch-blender
+    permissions:
+      contents: read
+      id-token: write
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - name: Validate fixed request
+        env:
+          VPS_ACTION: ${{ inputs.action }}
+          VPS_CONFIRM: ${{ inputs.confirm }}
+          VPS_CH_RUN_ID: ${{ inputs.run_id }}
+        run: |
+          python3 - <<'PY'
+          import os,sys
+          sys.path.insert(0,'operations')
+          from ch_blender_remote import validate_args
+          validate_args({'action':os.environ['VPS_ACTION'],'confirm':os.environ['VPS_CONFIRM'],'runId':os.environ['VPS_CH_RUN_ID']})
+          PY
+      - name: Existing authenticated VPS broker
+        env:
+          VPS_OPERATION: ch_blender
+          VPS_PROJECT: infrastructure
+          VPS_ACTION: ${{ inputs.action }}
+          VPS_CONFIRM: ${{ inputs.confirm }}
+          VPS_CH_RUN_ID: ${{ inputs.run_id }}
+          VPS_SSH_KEY: ${{ secrets.VPS_OPERATIONS_SSH_KEY }}
+          VPS_KNOWN_HOSTS: ${{ secrets.VPS_OPERATIONS_KNOWN_HOSTS }}
+        run: python3 operations/client.py
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        if: always()
+        with:
+          name: ch-blender-receipt-${{ github.run_id }}
+          path: vps-result.json
+          if-no-files-found: warn
+          retention-days: 30

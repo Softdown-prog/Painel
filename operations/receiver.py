@@ -91,6 +91,15 @@ def validate_claims(claims, policy, project, operation, now=None):
             or claims.get('event_name') not in ('issues', 'workflow_dispatch')
             or claims.get('workflow_ref') != 'Softdown-prog/Painel/.github/workflows/vps-command.yml@refs/heads/main'):
             raise ValueError('SAC submit requires main workflow and explicitly enabled policy')
+    if operation == 'ch_blender':
+        gate = policy.get('ch_blender') or {}
+        if (project != 'infrastructure' or claims.get('repository') != 'Softdown-prog/Painel'
+            or gate.get('enabled') is not True
+            or str(claims.get('actor_id')) not in gate.get('actor_ids', [])
+            or claims.get('event_name') != 'workflow_dispatch'
+            or claims.get('environment') != 'vps-ch-blender'
+            or claims.get('workflow_ref') != 'Softdown-prog/Painel/.github/workflows/vps-ch-blender.yml@refs/heads/main'):
+            raise ValueError('CH Blender requires approved manual workflow and enabled root policy')
     if operation == 'maintain':
         gate = policy.get('maintenance') or {}
         if (project != 'infrastructure' or claims.get('repository') != 'Softdown-prog/Painel'
@@ -171,6 +180,11 @@ def main():
     if str(claims['run_id']) not in request_id:
         raise ValueError('Request not bound to workflow run')
     args = request.get('args') or {}
+    if operation == 'ch_blender':
+        from ch_blender_remote import request_id as ch_request_id, validate_args
+        if request_id != ch_request_id(claims['run_id']):
+            raise ValueError('CH Blender receipt must match exact workflow run')
+        validate_args(args)
     # A deploy can only install the commit authenticated by GitHub, never an arbitrary caller revision.
     if operation == 'deploy' and args.get('sha') != claims['sha']:
         raise ValueError('Deploy commit differs from authenticated workflow')
@@ -215,12 +229,15 @@ def main():
         elif operation == 'sac_submit':
             from sac_submit import submit_job
             result.update(submit_job(policy, args, claims, request_id))
+        elif operation == 'ch_blender':
+            from ch_blender_remote import run_operation
+            result['chBlender'] = run_operation(args, claims, db)
         elif operation == 'code_mcp':
             from code_mcp import run_code_mcp
             result.update(run_code_mcp(policy, args, claims, request.get('registry_token')))
         else:
             raise ValueError('Operation unavailable')
-        result['exitCode'] = 0
+        result['exitCode'] = (0 if operation != 'ch_blender' or result['chBlender']['status'] in ('pass','recorded') else 1)
     except Exception as error:
         # Administrative logs stay private on the host; no process output or credentials go to GitHub.
         result['exitCode'] = 1

@@ -11,7 +11,8 @@
         "deploy-panel-web.yml",
         "vps-maintenance.yml",
         "code-mcp-vps.yml",
-        "stage-codex-bridge.yml"
+        "stage-codex-bridge.yml",
+        "vps-ch-blender.yml"
       ],
       "projects": [
         "panel",
@@ -29,7 +30,8 @@
         "mcp_query",
         "sac_worker",
         "sac_submit",
-        "workspace"
+        "workspace",
+        "ch_blender"
       ]
     },
     "1438758092": {
@@ -211,6 +213,12 @@
     "projects": [
       "lhs",
       "terrania"
+    ]
+  },
+  "ch_blender": {
+    "enabled": false,
+    "actor_ids": [
+      "189416996"
     ]
   }
 }
