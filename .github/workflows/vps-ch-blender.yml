@@ -5,10 +5,10 @@ on:
       action:
         description: Operação autorizada
         type: choice
-        options: [check, probe, status]
+        options: [check, probe, status, smoke-existing]
         required: true
       confirm:
-        description: Para probe, escrever RUN:ch-blender-probe
+        description: 'Use RUN:ch-blender-probe ou RUN:ch-blender-smoke-existing conforme a operação'
         type: string
         required: false
       run_id:

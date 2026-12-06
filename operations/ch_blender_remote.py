@@ -3,6 +3,7 @@ import json
 import re
 import sqlite3
 
+from ch_blender_existing import ACTION, CONFIRM as EXISTING_CONFIRM, locked_smoke
 from ch_blender_probe import host_check, locked_probe
 
 CONTRACT = "PANEL_CH_BLENDER_REMOTE_V1"
@@ -24,6 +25,8 @@ def validate_args(args):
     if action == "check" and confirm == "" and target == "":
         return action
     if action == "probe" and confirm == CONFIRM and target == "":
+        return action
+    if action == ACTION and confirm == EXISTING_CONFIRM and target == "":
         return action
     if action == "status" and confirm == "" and isinstance(target,str) and RUN.fullmatch(target):
         return action
@@ -50,6 +53,8 @@ def receipt_status(db, claims, target):
 
 def run_operation(args, claims, db):
     action = validate_args(args)
+    if action == ACTION:
+        return {**locked_smoke(), "action": action, "ref": claims["ref"]}
     if action == "status":
         result = receipt_status(db,claims,args["runId"])
     else:

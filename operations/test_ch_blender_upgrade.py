@@ -3,6 +3,7 @@ import copy
 import fcntl
 import json
 import os
+import shutil
 from pathlib import Path
 import tempfile
 import unittest
@@ -39,7 +40,14 @@ class UpgradeTests(unittest.TestCase):
         (self.installed/"receiver.py").write_bytes(self.receiver)
         for name in ("driver.py","admission.py","admission_probe.py"):
             (self.installed/name).write_bytes((HERE/name).read_bytes())
-        self.up=u.Upgrade(self.installed,self.policy,self.state,HERE,os.getuid())
+        # Keep exercising the original reviewed package, including in shallow checkouts.
+        source=root/"source"
+        source.mkdir()
+        for name, expected in u.PAYLOAD.items():
+            fixture=HERE/"fixtures/ch_blender"/(Path(name).stem+"-v1.txt")
+            shutil.copyfile(fixture if fixture.exists() else HERE/name,source/name)
+            self.assertEqual(u.blob((source/name).read_bytes()),expected)
+        self.up=u.Upgrade(self.installed,self.policy,self.state,source,os.getuid())
 
     def check_original(self):
         self.assertEqual(self.policy.read_bytes(),self.raw)

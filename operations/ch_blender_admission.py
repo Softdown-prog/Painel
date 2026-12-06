@@ -8,7 +8,7 @@ NAME = "panel-ch-blender-probe"
 LABEL = "com.softload.panel.one-shot=ch-blender-probe-v1"
 
 
-def assess(meminfo, cpuinfo, machine, free_bytes, active_names, image, online_cpus):
+def assess(meminfo, cpuinfo, machine, free_bytes, active_names, image, online_cpus, *, image_ref=IMAGE, image_id=IMAGE_ID):
     match = re.search(r"^MemAvailable:\s+(\d+)\s+kB\s*$",meminfo,re.M)
     available = int(match.group(1))//1024 if match else 0
     flags = [set(line.split(":",1)[1].split()) for line in cpuinfo.splitlines()
@@ -20,8 +20,8 @@ def assess(meminfo, cpuinfo, machine, free_bytes, active_names, image, online_cp
               "sse42":bool(flags) and all("sse4_2" in f for f in flags),
               "cpuHeadroom":online_cpus>=4, "memoryHeadroom":available>=2304,
               "diskHeadroom":free_bytes>=5*1024**3, "noKnownActiveBuild":not busy,
-              "imagePinned":isinstance(image,dict) and image.get("Id")==IMAGE_ID
-                  and IMAGE in (image.get("RepoDigests") or [])}
+              "imagePinned":isinstance(image,dict) and image.get("Id")==image_id
+                  and image_ref in (image.get("RepoDigests") or [])}
     return {"contract":"PANEL_CH_BLENDER_ADMISSION_V1","status":"pass" if all(checks.values()) else "blocked",
             "checks":checks,"availableMiB":available,"freeDiskMiB":free_bytes//MIB,
             "onlineCPUs":online_cpus,"scope":"snapshot only; no cross-executor reservation"}

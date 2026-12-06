@@ -7,10 +7,12 @@ import time
 import unittest
 from unittest.mock import patch
 import receiver
+from ch_blender_existing import ACTION, CONFIRM
 from ch_blender_remote import request_id, validate_args, run_operation, receipt_status
 
 POLICY=json.loads(Path(__file__).with_name("policy.example.json").read_text())
 CHECK={"action":"check","confirm":"","runId":""}
+EXISTING={"action":ACTION,"confirm":CONFIRM,"runId":""}
 PROBE={"action":"probe","confirm":"RUN:ch-blender-probe","runId":""}
 
 
@@ -32,7 +34,7 @@ class AuthTests(unittest.TestCase):
         p=copy.deepcopy(POLICY)
         p["ch_blender"]["enabled"]=True
         self.assertTrue(receiver.validate_claims(claims(),p,"infrastructure","ch_blender"))
-        for field,value in (("ref","refs/heads/feature"),("event_name","issues"),("actor_id","1"),
+        for field,value in (("ref","refs/heads/feature"),("event_name","issues"),("event_name","pull_request"),("actor_id","1"),
                             ("environment","vps-maintenance"),("workflow_ref","Softdown-prog/Painel/.github/workflows/vps-command.yml@refs/heads/main"),
                             ("repository_id","1438758092")):
             with self.subTest(field=field),self.assertRaises(ValueError):
@@ -41,9 +43,12 @@ class AuthTests(unittest.TestCase):
             receiver.validate_claims(claims(),p,"panel","ch_blender")
 
     def test_exact_args(self):
-        for args in (CHECK,PROBE,{"action":"status","confirm":"","runId":"12345"}):
+        for args in (CHECK,PROBE,EXISTING,{"action":"status","confirm":"","runId":"12345"}):
             self.assertEqual(validate_args(args),args["action"])
-        for args in ({**PROBE,"confirm":""},{**PROBE,"command":"anything"},{**CHECK,"image":"other"},
+        for args in ({**EXISTING,"path":"/tmp"}, {**EXISTING,"containerId":"other"},
+                     {**EXISTING,"command":"blender"}, {**EXISTING,"image":"other"},
+                     {**EXISTING,"confirm":PROBE["confirm"]}, {**EXISTING,"runId":"12345"},
+                     {**PROBE,"confirm":""},{**PROBE,"command":"anything"},{**CHECK,"image":"other"},
                      {**CHECK,"runId":"12345"},{"action":"shell","confirm":"","runId":""},
                      {"action":"status","confirm":"","runId":"../bad"},None):
             with self.subTest(args=args),self.assertRaises(ValueError):
@@ -100,6 +105,14 @@ class RemoteTests(unittest.TestCase):
         evidence={"status":"error","checks":{"sameRunningInventory":False}}
         with patch("ch_blender_remote.locked_probe",return_value={"status":"error","qualification":evidence}):
             self.assertEqual(run_operation(PROBE,claims(),self.db)["qualification"],evidence)
+
+    def test_existing_is_separate_from_probe(self):
+        with patch("ch_blender_remote.locked_smoke", return_value={"status":"blocked"}) as dedicated, \
+             patch("ch_blender_remote.locked_probe") as probe:
+            result = run_operation(EXISTING,claims(),self.db)
+            self.assertEqual(result, {"status":"blocked","action":ACTION,"ref":"refs/heads/main"})
+            dedicated.assert_called_once_with()
+            probe.assert_not_called()
 
     def test_status_never_runs_probe(self):
         with patch("ch_blender_remote.locked_probe") as run:

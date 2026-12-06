@@ -174,7 +174,12 @@ def main():
                    '-o', 'StrictHostKeyChecking=yes', '-o', 'UserKnownHostsFile=' + str(hosts),
                    '-o', 'ConnectTimeout=20', '-o', 'ServerAliveInterval=15', '-o', 'ServerAliveCountMax=3',
                    'vpsops@164.163.9.7', 'operations-v1']
+        sent_at_ns = time.time_ns()
         result = execute_ssh(command, payload)
+    if operation == 'ch_blender':
+        from ch_blender_existing import ACTION, valid_receipt
+        if args['action'] == ACTION and result.get('exitCode') == 0 and not valid_receipt(result, os.environ, sent_at_ns):
+            result = {'id': request_id, 'exitCode': 1, 'error': 'Invalid CH Blender smoke receipt'}
     return publish_result(result)
 
 
