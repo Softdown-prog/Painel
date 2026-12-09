@@ -14,9 +14,11 @@ const HELPER='/usr/local/libexec/vps-panel-terminal-jobs';
 const JOB_ID=/^[a-f0-9]{32}$/;
 const MAX_REPLY=96*1024;
 type State='running'|'completed'|'failed'|'cancelled'|'timed_out';
+export type TerminalReceipt={id:string;state:State;confirmedAt:string;startedAt:string;finishedAt:string|null;
+ exitCode:number|null;output:string;outputOmitted:boolean;truncated:boolean;retentionSeconds:number;retentionMaxJobs:number};
 export type HostJob={id:string;state:State;startedAt:string;finishedAt:string|null;
  exitCode:number|null;output:string;truncated:boolean;durationMs:number;
- error:string|null;fingerprint:string};
+ error:string|null;fingerprint:string;stateConfirmed?:boolean;receipt?:TerminalReceipt|null};
 
 function valid(value:unknown):value is HostJob{
  if(!value||typeof value!=='object'||Array.isArray(value))return false;
@@ -29,7 +31,21 @@ function valid(value:unknown):value is HostJob{
   typeof job.fingerprint==='string'&&/^[a-f0-9]{16}$/.test(job.fingerprint)&&
   (job.exitCode===null||Number.isSafeInteger(job.exitCode))&&
   (job.finishedAt===null||typeof job.finishedAt==='string')&&
-  (job.error===null||typeof job.error==='string');
+  (job.error===null||typeof job.error==='string')&&
+  (job.stateConfirmed===undefined||typeof job.stateConfirmed==='boolean')&&
+  (job.receipt==null||validReceipt(job.receipt,job.id,job.state));
+}
+
+function validReceipt(raw:unknown,id:string,state:State|undefined):boolean{
+ if(!raw||typeof raw!=='object'||Array.isArray(raw))return false;
+ const receipt=raw as Partial<TerminalReceipt>;
+ return receipt.id===id&&receipt.state===state&&typeof receipt.confirmedAt==='string'&&
+  Number.isFinite(Date.parse(receipt.confirmedAt))&&typeof receipt.startedAt==='string'&&
+  (receipt.finishedAt===null||typeof receipt.finishedAt==='string')&&
+  (receipt.exitCode===null||Number.isSafeInteger(receipt.exitCode))&&
+  typeof receipt.output==='string'&&receipt.output.length<=64000&&
+  typeof receipt.outputOmitted==='boolean'&&typeof receipt.truncated==='boolean'&&
+  receipt.retentionSeconds===3600&&receipt.retentionMaxJobs===12;
 }
 
 export async function hostRequest(action:'start'|'status'|'current'|'cancel',

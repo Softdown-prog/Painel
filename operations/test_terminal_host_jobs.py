@@ -259,5 +259,50 @@ print(host.public(host.prune()[0])['state'])
             self.assertEqual(first['job']['id'],second['job']['id'])
             self.assertEqual(launch.call_count,2)  # timer check and one systemd-run
 
+
+
+class TestTerminalReceipts(unittest.TestCase):
+    setUp=TestHostTerminalJobs.setUp
+    def test_receipt_is_atomic_filtered_and_recoverable_without_running_again(self):
+        import hashlib
+        command=b'printf "recibo-ok\npassword=FAKE_SECRET\nunlabelled-secret\n"; printf x >> contador'
+        fingerprint=hashlib.sha256(command).hexdigest()[:16]
+        with patch.object(sys,'stdin',TextIOWrapper(BytesIO(command))), patch.object(host.subprocess,'run',return_value=MagicMock(returncode=0)) as launch:
+            host.start(ID,fingerprint)
+        self.assertEqual(launch.call_count,2)
+        old_cwd=Path.cwd()
+        try:
+            os.chdir(self.root)
+            self.assertEqual(host.run(ID),0)
+        finally:
+            os.chdir(old_cwd)
+        data=host.read_meta(ID)
+        receipt=data['receipt']
+        self.assertEqual(receipt['id'],ID)
+        self.assertEqual(receipt['state'],'completed')
+        self.assertEqual(receipt['exitCode'],0)
+        self.assertEqual(receipt['output'],'recibo-ok')
+        self.assertTrue(receipt['outputOmitted'])
+        self.assertEqual(receipt['retentionSeconds'],3600)
+        self.assertEqual(receipt['retentionMaxJobs'],12)
+        self.assertTrue(receipt['finishedAt'])
+        self.assertTrue(receipt['confirmedAt'])
+        self.assertNotIn('FAKE_SECRET',host.meta_path(ID).read_text())
+        self.assertNotIn('unlabelled-secret',host.meta_path(ID).read_text())
+        self.assertEqual(host.meta_path(ID).stat().st_mode&0o777,0o600)
+        self.assertEqual(host.public(host.read_meta(ID))['receipt'],receipt)
+        with patch.object(host.subprocess,'run',side_effect=AssertionError('duplicate launch')):
+            self.assertEqual(host.start(ID,fingerprint)['job']['receipt'],receipt)
+        self.assertEqual((self.root/'contador').read_text(),'x')
+
+    def test_unavailable_supervisor_does_not_claim_running_now(self):
+        host.save({'id':ID,'fingerprint':'a'*16,'state':'running','startedAt':host.now(),
+                   'finishedAt':None,'exitCode':None,'error':None,'truncated':False})
+        original=host.read_meta(ID)['receipt']
+        with patch.object(host,'systemd_state',return_value=('unavailable','unknown')):
+            result=host.public(host.reconcile(host.read_meta(ID)))
+        self.assertFalse(result['stateConfirmed'])
+        self.assertEqual(result['receipt'],original)
+
 if __name__=='__main__':
     unittest.main()

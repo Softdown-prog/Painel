@@ -7,9 +7,10 @@ class TerminalHttpError extends Error {constructor(readonly status:number){super
 
 type SshStatus={enabled:boolean;configured:boolean};
 type Execution={exitCode:number|null;output:string;truncated:boolean;timedOut:boolean};
+type TerminalReceipt={id:string;state:TerminalJob['state'];confirmedAt:string;startedAt:string;finishedAt:string|null;exitCode:number|null;output:string;outputOmitted:boolean;truncated:boolean;retentionSeconds:number;retentionMaxJobs:number};
 type TerminalJob={id:string;state:'running'|'completed'|'failed'|'cancelled'|'timed_out';
  startedAt:string;finishedAt:string|null;exitCode:number|null;output:string;
- truncated:boolean;durationMs:number;error:string|null;fingerprint:string};
+ truncated:boolean;durationMs:number;error:string|null;fingerprint:string;stateConfirmed?:boolean;receipt?:TerminalReceipt|null};
 @Component({selector:'panel-vps-terminal',standalone:true,
   templateUrl:'./terminal.component.html',styleUrl:'./terminal.component.css'})
 export class TerminalComponent implements OnInit,OnDestroy {
@@ -123,6 +124,7 @@ export class TerminalComponent implements OnInit,OnDestroy {
       if(response.job.id!==id)throw Error('Identificador divergente.');
       // Only this read-only view changes. Never call remember, applyJob or saveConfirmation here.
       this.viewedJob.set(response.job);
+      if(response.job.stateConfirmed===false)this.historyError.set('Estado atual não confirmado pelo supervisor. Consulte o último recibo confirmado.');
     }catch(error){
       if(this.destroyed||epoch!==this.historyEpoch)return;
       if(error instanceof TerminalHttpError&&error.status===404)
@@ -136,10 +138,11 @@ export class TerminalComponent implements OnInit,OnDestroy {
   }
   async copyHistoryOutput():Promise<void>{
     const job=this.viewedJob();
-    if(!job?.output||this.destroyed)return;
+    const output=job?.receipt?.output??job?.output;
+    if(!output||this.destroyed)return;
     this.historyCopy.set('idle');
     try{
-      await navigator.clipboard.writeText(job.output);
+      await navigator.clipboard.writeText(output);
       if(!this.destroyed&&this.viewedJob()===job)this.historyCopy.set('copied');
     }catch{if(!this.destroyed&&this.viewedJob()===job)this.historyCopy.set('failed');}
   }
@@ -249,7 +252,8 @@ export class TerminalComponent implements OnInit,OnDestroy {
       const response=await this.api<{job:TerminalJob}>('/terminal/ssh/jobs','POST',{command:value,requestId:id});
       if(this.destroyed)return;
       if(response.job?.id!==id)throw Error('Identificador divergente.');
-      this.applyJob(response.job);this.uncertain.set(false);
+      this.applyJob(response.job);
+      if(response.job.stateConfirmed===false)this.communicationLost();else this.uncertain.set(false);
       this.command.set('');
     }catch(error){if(!this.destroyed){this.command.set('');this.communicationLost(error);}}
     finally{this.busy.set(false);}
@@ -267,7 +271,8 @@ export class TerminalComponent implements OnInit,OnDestroy {
         if(id&&response.job.id!==id)throw Error('Identificador divergente.');
         if(!id)this.remember(response.job.id);
         this.applyJob(response.job);
-        this.missing.set(false);this.expired.set(false);this.releasePending.set(false);this.uncertain.set(false);this.error.set('');
+        this.missing.set(false);this.expired.set(false);this.releasePending.set(false);
+        if(response.job.stateConfirmed===false)this.communicationLost();else {this.uncertain.set(false);this.error.set('');}
       }else if(id){
         this.markMissing();
       }else{
@@ -300,7 +305,9 @@ export class TerminalComponent implements OnInit,OnDestroy {
   private applyJob(job:TerminalJob):void{
     this.validateJob(job);
     if(this.job()?.id!==job.id||this.output()!==job.output)this.copyFeedback.set('idle');
-    this.job.set(job);this.saveConfirmation(job,new Date().toISOString());
+    this.job.set(job);
+    if(job.stateConfirmed!==false)this.saveConfirmation(job,job.receipt?.confirmedAt??new Date().toISOString());
+    else if(job.receipt){this.lastConfirmed.set(job.receipt.state);this.confirmedAt.set(job.receipt.confirmedAt);}
     if(job.state!=='running')this.stopPending.set(false);
     this.output.set(job.output);
     this.executedAt.set(job.startedAt);

@@ -64,3 +64,7 @@ Quando a sessão não puder ser confirmada, o Painel também fará novas consult
 ### Consultar outros IDs com o Terminal bloqueado
 
 Em **Terminal VPS**, o cartão **Bloqueio de novas execuções** indica o ID pendente. Em **Execuções recentes (identificadores)** escolha outro ID para ver a saída em modo somente leitura. O acompanhamento original continua independente. **Retomar última tarefa** ou **Voltar ao acompanhamento atual** volta ao ID pendente; a recarga também volta a ele. Nenhuma consulta de histórico libera ou substitui o bloqueio. HTTP 404 indica tarefa não localizada (não confirma expiração); 410 confirma expiração; 502/timeout indica falha de conexão. Só a confirmação do estado do ID original ou a verificação externa já prevista pode resolver a incerteza.
+
+### Recibo de tarefa na VPS
+
+Com supervisor persistente atualizado, o acompanhamento e histórico mostram recibo de ID, estado confirmado, data/hora, código de saída e saída filtrada. Retenção: uma hora após finalizar, até 12 tarefas, limpeza pelo timer existente a cada 15 minutos. O recibo conserva apenas marcadores fixos permitidos (por exemplo OK, PASS, FAIL, recibo-ok); texto arbitrário é omitido, pois pode conter segredos sem formato reconhecível. A saída original administrativa preexistente não é um recibo e continua com retenção transitória. Se a conexão cair, o último estado confirmado não prova que a tarefa continua rodando. Não reenvie enquanto houver incerteza. A instalação do helper atualizado e ativação persistente exigem homologação na VPS, separada dos testes.
