@@ -165,18 +165,28 @@ test('Não oferece cópia de texto fictício enquanto saída está vazia',async(
 
 
 test('502 após POST, recarga e recuperação pelo mesmo ID sem reenviar',async({page})=>{
- let idSent,posts=0,offline=true;
+ const {TerminalJobManager,handleSshTerminalJobRoute}=await import('../../server/terminal-jobs.ts');
+ let idSent,posts=0,executions=0,offline=true;
+ let complete;
+ const done=new Promise(resolve=>{complete=resolve;});
+ const manager=new TerminalJobManager(async(command,onData)=>{
+  expect(command).toBe('printf teste');executions++;
+  await done;onData('saída recuperada');return 0;
+ });
  await page.route('**/api/**',async route=>{
   const req=route.request(),path=new URL(req.url()).pathname.slice(4);
   let status=200,body;
   if(path==='/session')body={authenticated:true,setupRequired:false};
   else if(path==='/terminal/ssh/status')body={enabled:true,configured:true};
-  else if(path==='/terminal/ssh/jobs/current')body={job:null};
-  else if(path==='/terminal/ssh/jobs'&&req.method()==='POST'){
-   posts++;idSent=req.postDataJSON().requestId;status=502;body={error:'gateway'};
-  }else if(path==='/terminal/ssh/jobs/'+idSent){
-   if(offline){status=502;body={error:'gateway'};}
-   else body={job:{...makeJob('completed','saída recuperada'),id:idSent}};
+  else if(path.startsWith('/terminal/ssh/jobs')){
+   const isSubmit=path==='/terminal/ssh/jobs'&&req.method()==='POST';
+   if(isSubmit){posts++;idSent=req.postDataJSON().requestId;}
+   await handleSshTerminalJobRoute({url:path,method:req.method()},{},{
+    manager,enabled:true,configured:true,body:async()=>req.postDataJSON(),
+    send:(_res,code,data)=>{status=code;body=data;}
+   });
+   // Lose the actual successful API response, after the real manager accepted it.
+   if(isSubmit||(offline&&path==='/terminal/ssh/jobs/'+idSent)){status=502;body={error:'gateway'};}
   }else{status=404;body={error:'missing'};}
   await route.fulfill({status,contentType:'application/json',body:JSON.stringify(body)});
  });
@@ -188,9 +198,11 @@ test('502 após POST, recarga e recuperação pelo mesmo ID sem reenviar',async(
  await expect(page.getByRole('alert')).toContainText('Sem conexão com o Painel');
  await page.reload();
  await expect(page.locator('code').filter({hasText:idSent})).toBeVisible();
- offline=false;
+ expect(executions).toBe(1);
+ complete();offline=false;
  await expect(page.getByRole('region',{name:'Resultado do terminal'})).toContainText('saída recuperada',{timeout:10000});
  expect(posts).toBe(1);
+ expect(executions).toBe(1);
  expect(await page.evaluate(()=>localStorage.getItem('panel.terminal.ids.v1'))).toBe(JSON.stringify([idSent]));
  const persisted=await page.evaluate(()=>JSON.parse(localStorage.getItem('panel.terminal.confirmed.v1')));
  expect(Object.keys(persisted)).toEqual([idSent]);
