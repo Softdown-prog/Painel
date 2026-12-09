@@ -290,7 +290,7 @@ export class AppComponent implements OnInit,OnDestroy {
       this.connectionDiagnostic.set('');this.diagnosticCopy.set('idle');
       if(!session.authenticated){
         if(this.signedIn())this.lockSession('Sessão administrativa encerrada. Faça login novamente.');
-        else this.clearReadings();
+        else {this.clearReadings();this.error.set('');}
         this.session.set(session);
         this.resumeAvailable.set(false);
         return false;

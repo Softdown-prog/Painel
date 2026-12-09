@@ -331,3 +331,20 @@ test('sessão indisponível tem diagnóstico seguro e recuperação automática 
  expect(requests.every(x=>x.startsWith('GET '))).toBe(true);
  await expect(page.getByText('Diagnóstico da conexão',{exact:true})).toHaveCount(0);
 });
+
+
+test('recuperação de API sem sessão ativa encerra o backoff e mostra login sem erro antigo',async({page})=>{
+ await page.clock.install();let ready=false,checks=0;const requests=[];
+ await page.route('**/api/**',async route=>{
+  const req=route.request();requests.push(req.method()+' '+new URL(req.url()).pathname);checks++;
+  await route.fulfill({status:ready?200:502,contentType:'application/json',body:JSON.stringify(ready?{authenticated:false,setupRequired:false}:{code:'UPSTREAM_UNAVAILABLE'})});
+ });
+ await page.goto('/angular/#terminal');
+ await expect(page.getByRole('alert')).toContainText('API indisponível');
+ ready=true;await page.clock.fastForward(15000);
+ await expect(page.locator('#login-password')).toBeVisible();
+ await expect(page.getByRole('alert')).toHaveCount(0);
+ await expect(page.locator('panel-vps-terminal')).toHaveCount(0);
+ await page.clock.fastForward(120000);
+ expect(checks).toBe(2);expect(requests).toEqual(['GET /api/session','GET /api/session']);
+});
