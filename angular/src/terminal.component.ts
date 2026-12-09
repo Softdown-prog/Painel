@@ -35,6 +35,9 @@ export class TerminalComponent implements OnInit,OnDestroy {
   readonly viewedId=signal<string|null>(null);
   readonly viewedJob=signal<TerminalJob|null>(null);
   readonly historyLoading=signal(false);
+  readonly serverRecovery=signal(false);
+  readonly serverRecoveryMessage=signal('');
+  private serverRecoveryEpoch=0;
   readonly historyError=signal('');
   readonly historyLastReceipt=signal<TerminalReceipt|null>(null);
   readonly historyCopy=signal<'idle'|'copied'|'failed'>('idle');
@@ -65,7 +68,7 @@ export class TerminalComponent implements OnInit,OnDestroy {
     }catch{/* Never discard a server-confirmed result due to optional metadata. */}
   }
   async releaseMissing():Promise<void>{
-    if(this.viewedId()||!this.releasePending()||!this.missing()||!this.uncertain()||this.busy())return;
+    if(this.serverRecovery()||this.viewedId()||!this.releasePending()||!this.missing()||!this.uncertain()||this.busy())return;
     const id=this.trackedId();
     try{const ids=this.readHistory().filter(item=>item!==id);localStorage.setItem(HISTORY_KEY,JSON.stringify(ids));this.history.set(ids);}
     catch{return;}
@@ -92,7 +95,7 @@ export class TerminalComponent implements OnInit,OnDestroy {
   }
   async selectHistory(event:Event):Promise<void>{
     const target=event.target;
-    if(!(target instanceof HTMLSelectElement)||this.destroyed||this.busy()||this.stopping())return;
+    if(!(target instanceof HTMLSelectElement)||this.destroyed||this.busy()||this.stopping()||this.serverRecovery())return;
     if(!target.value||target.value===this.trackedId()){this.closeHistory();return;}
     if(!ID.test(target.value)||!this.history().includes(target.value))return;
     this.cancel();this.stopPending.set(false);this.releasePending.set(false);
@@ -108,6 +111,52 @@ export class TerminalComponent implements OnInit,OnDestroy {
   }
   async resumeLastTask():Promise<void>{
     this.closeHistory();await this.refresh();
+  }
+  async recoverFromServer():Promise<void>{
+    if(this.destroyed||this.busy()||this.stopping()||this.serverRecovery())return;
+    const epoch=++this.serverRecoveryEpoch;
+    const tracked=this.trackedId();
+    this.serverRecovery.set(true);this.serverRecoveryMessage.set('');
+    this.cancel();this.stopPending.set(false);
+    try{
+      const response=await this.api<{job:TerminalJob|null}>('/terminal/ssh/jobs/current?receipt=1');
+      if(this.destroyed||epoch!==this.serverRecoveryEpoch)return;
+      const job=response.job;
+      if(!job){
+        this.serverRecoveryMessage.set('Nenhuma tarefa localizada no servidor. Isso não confirma que um comando anterior terminou ou que nunca foi executado. Não reenvie um comando incerto.');
+        return;
+      }
+      this.validateJob(job);
+      if(tracked===job.id&&this.trackedId()===tracked){
+        this.closeHistory();
+        await this.refresh();
+        this.serverRecoveryMessage.set('Identificador localizado no servidor: '+job.id+'. Confira o estado confirmado no acompanhamento.');
+        return;
+      }
+      if(!tracked&&!this.trackedId()){
+        // A new browser may recover the server-owned ID. Persist before polling it.
+        this.jobEpoch++;this.remember(job.id);this.restoreConfirmation(job.id);
+        this.applyJob(job);
+        if(job.stateConfirmed===false)this.communicationLost();else{this.uncertain.set(false);this.error.set('');}
+        this.serverRecoveryMessage.set('Tarefa localizada no servidor: '+job.id+'. Nenhum comando foi reenviado.');
+        return;
+      }
+      // A different ID is a read-only discovery, never proof that the
+      // originally tracked job has ended. Keep history[0] and guard intact.
+      if(this.trackedId()===job.id){this.closeHistory();await this.refresh();return;}
+      const ids=[...this.readHistory().filter(id=>id!==job.id),job.id];
+      const bounded=ids.length>12?[...ids.slice(0,11),job.id]:ids;
+      localStorage.setItem(HISTORY_KEY,JSON.stringify(bounded));this.history.set(bounded);
+      this.closeHistory();this.viewedId.set(job.id);
+      this.viewedJob.set(job);this.historyLastReceipt.set(job.receipt??null);
+      if(job.stateConfirmed===false)this.historyError.set('Estado atual não confirmado pelo supervisor.');
+      this.serverRecoveryMessage.set('Outra tarefa foi localizada no servidor. O acompanhamento original permanece preservado.');
+    }catch(error){
+      if(!this.destroyed&&epoch===this.serverRecoveryEpoch)
+        this.serverRecoveryMessage.set('Não foi possível consultar a última tarefa no servidor'+this.connectionDetail(error)+'. Não reenvie o comando.');
+    }finally{
+      if(epoch===this.serverRecoveryEpoch)this.serverRecovery.set(false);
+    }
   }
   async refreshHistory():Promise<void>{
     const id=this.viewedId();
@@ -173,6 +222,7 @@ export class TerminalComponent implements OnInit,OnDestroy {
   }
   ngOnDestroy():void {
     this.destroyed=true;
+    this.serverRecoveryEpoch++;
     this.closeHistory();
     this.jobEpoch++;
     if(this.polling!==null)clearInterval(this.polling);
@@ -223,7 +273,7 @@ export class TerminalComponent implements OnInit,OnDestroy {
   }
   prepare(event:Event):void {
     event.preventDefault();
-    if(this.busy()||this.checking()||this.destroyed||this.viewedId()||this.uncertain()||
+    if(this.busy()||this.checking()||this.serverRecovery()||this.destroyed||this.viewedId()||this.uncertain()||
        this.job()?.state==='running'||!this.status()?.configured||!this.status()?.enabled)return;
     const value=this.command();
     if(!validTerminalCommand(value)){
@@ -236,7 +286,7 @@ export class TerminalComponent implements OnInit,OnDestroy {
   }
   cancel():void {this.pending.set(false);this.preparedCommand=null;}
   async execute():Promise<void>{
-    if(this.busy()||this.checking()||this.stopping()||this.destroyed||this.viewedId()||this.uncertain()||this.job()?.state==='running')return;
+    if(this.busy()||this.checking()||this.stopping()||this.serverRecovery()||this.destroyed||this.viewedId()||this.uncertain()||this.job()?.state==='running')return;
     const value=this.command();
     const status=this.status();
     if(!confirmedTerminalCommand(this.preparedCommand,value,
@@ -321,11 +371,11 @@ export class TerminalComponent implements OnInit,OnDestroy {
       truncated:job.truncated,timedOut:job.state==='timed_out'});
   }
   requestStop():void{
-    if(!this.viewedId()&&this.job()?.state==='running'&&!this.busy()&&!this.uncertain())this.stopPending.set(true);
+    if(!this.serverRecovery()&&!this.viewedId()&&this.job()?.state==='running'&&!this.busy()&&!this.uncertain())this.stopPending.set(true);
   }
   async stopJob():Promise<void>{
     const job=this.job();
-    if(this.viewedId()||!job||job.state!=='running'||!this.stopPending()||this.busy()||this.uncertain())return;
+    if(this.serverRecovery()||this.viewedId()||!job||job.state!=='running'||!this.stopPending()||this.busy()||this.uncertain())return;
     this.stopPending.set(false);
     this.jobEpoch++; // Reject polls that predate this cancellation request.
     this.stopping.set(true);this.error.set('');

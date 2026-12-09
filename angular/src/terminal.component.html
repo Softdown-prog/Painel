@@ -8,6 +8,11 @@
     @else if(status()?.enabled && status()?.configured){<span class="good">●</span> Terminal SSH habilitado e configurado}
     @else {<span class="warn">●</span> Terminal SSH indisponível na configuração do servidor}
   </p>
+  <div class="actions">
+    <button type="button" (click)="recoverFromServer()" [disabled]="serverRecovery()||busy()||stopping()">{{serverRecovery()?'Consultando servidor…':'Localizar última tarefa no servidor'}}</button>
+  </div>
+  <p>Consulta somente leitura. Funciona mesmo sem histórico neste navegador; não repete comandos.</p>
+  @if(serverRecoveryMessage()){<p role="status">{{serverRecoveryMessage()}}</p>}
   @if(trackedId()&&trackedId()===history()[0]){
     <button type="button" (click)="resumeLastTask()" [disabled]="checking()||busy()||stopping()">Retomar última tarefa</button>
   }
@@ -20,7 +25,7 @@
     </section>
   }
   @if(history().length){<label for="terminalHistory">Execuções recentes (identificadores)</label>
-    <select id="terminalHistory" [value]="viewedId()??''" (change)="selectHistory($event)" [disabled]="busy()||stopping()">
+    <select id="terminalHistory" [value]="viewedId()??''" (change)="selectHistory($event)" [disabled]="serverRecovery()||busy()||stopping()">
       <option value="">Acompanhamento atual</option>
       @for(id of history();track id){<option [value]="id" [disabled]="id===trackedId()">{{id}}</option>}
     </select>
@@ -60,23 +65,23 @@
       <button type="button" (click)="releaseMissing()">Confirmar verificação externa</button>}
   }
   <div class="presets" aria-label="Exemplos de comandos somente leitura">
-    @for(example of snippets; track example){<button type="button" [disabled]="viewedId()||busy()||uncertain()||job()?.state==='running'" (click)="choose(example)">{{example}}</button>}
+    @for(example of snippets; track example){<button type="button" [disabled]="serverRecovery()||viewedId()||busy()||uncertain()||job()?.state==='running'" (click)="choose(example)">{{example}}</button>}
   </div>
   <form (submit)="prepare($event)">
     <label for="sshCommand">Comando ou script Bash</label>
     <textarea id="sshCommand" [value]="command()" (input)="updateCommand($event)"
       rows="6" spellcheck="false" autocapitalize="off" autocomplete="off" placeholder="Digite seu comando. Scripts longos não ficam salvos no navegador."
-      [disabled]="viewedId()||busy()||uncertain()||job()?.state==='running'" aria-describedby="sshWarning"></textarea>
+      [disabled]="serverRecovery()||viewedId()||busy()||uncertain()||job()?.state==='running'" aria-describedby="sshWarning"></textarea>
     <p id="sshWarning" class="warning">O comando pode modificar a VPS e outros projetos. Revise antes de executar. Não cole senhas nem tokens. A saída pode conter dados sensíveis. Tarefas são limitadas a 30 minutos. A recuperação após reinício da API exige o supervisor persistente no host; se não for possível confirmar o estado, novos comandos permanecem bloqueados.</p>
-    <div class="actions"><button type="submit" [disabled]="viewedId()||busy()||uncertain()||job()?.state==='running'||!command().trim()||!status()?.configured||!status()?.enabled">Preparar execução</button>
-      <button type="button" (click)="clear()" [disabled]="viewedId()||busy()||uncertain()||job()?.state==='running'">Limpar resultado</button></div>
+    <div class="actions"><button type="submit" [disabled]="serverRecovery()||viewedId()||busy()||uncertain()||job()?.state==='running'||!command().trim()||!status()?.configured||!status()?.enabled">Preparar execução</button>
+      <button type="button" (click)="clear()" [disabled]="serverRecovery()||viewedId()||busy()||uncertain()||job()?.state==='running'">Limpar resultado</button></div>
   </form>
   @if(pending()){
     <div class="confirmation" role="group" aria-label="Confirmar execução na VPS">
       <strong>Executar este comando na VPS?</strong>
       <p>Confira o texto digitado acima. O painel transmitirá o comando somente após confirmação.</p>
       <div class="actions"><button type="button" (click)="cancel()">Cancelar</button>
-        <button type="button" class="danger" [disabled]="viewedId()||busy()||checking()||uncertain()" (click)="execute()">Confirmar execução</button></div>
+        <button type="button" class="danger" [disabled]="serverRecovery()||viewedId()||busy()||checking()||uncertain()" (click)="execute()">Confirmar execução</button></div>
     </div>
   }
   @if(busy()){<p role="status" class="waiting">Enviando comando à VPS…</p>}

@@ -124,10 +124,10 @@
           }
         </section>
       } @else {
-        @if(resumeAvailable()&&page()!=='terminal'){
+        @if(page()!=='terminal'){
           <section class="panel" aria-label="Recuperação de tarefas">
             <h2>Retomar última tarefa</h2>
-            <p>Consulte a tarefa SSH registrada neste navegador. O Terminal recupera o identificador original sem reenviar o comando.</p>
+            <p>{{resumeAvailable()?'Consulte a tarefa SSH registrada neste navegador, sem reenviar o comando.':'Consulte a última tarefa registrada no servidor, mesmo sem um identificador salvo neste navegador.'}}</p>
             <button type="button" class="primary" (click)="resumeLastTask()">Retomar última tarefa</button>
           </section>
         }

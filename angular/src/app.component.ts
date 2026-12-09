@@ -344,7 +344,7 @@ export class AppComponent implements OnInit,OnDestroy {
   }
 
   resumeLastTask():void{
-    if(!this.signedIn()||!TerminalComponent.hasStoredTask())return;
+    if(!this.signedIn())return;
     this.selectPage('terminal');
   }
 

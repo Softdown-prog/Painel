@@ -456,3 +456,60 @@ test('recibo real no disco do supervisor recupera saída após 502 e fechamento 
   await rm(directory,{recursive:true,force:true});
  }
 });
+
+test('nova sessão sem histórico local retoma tarefa do servidor sem POST e preserva ID até conclusão',async({page})=>{
+ const original='1'.repeat(32);let offline=true,finished=false;const requests=[];
+ await page.route('**/api/**',async route=>{
+  const req=route.request(),path=new URL(req.url()).pathname.slice(4),method=req.method();requests.push({path,method});
+  let status=200,body;
+  if(path==='/session')body={authenticated:true,setupRequired:false};
+  else if(path==='/terminal/ssh/status')body={enabled:true,configured:true};
+  else if(path==='/terminal/ssh/jobs/current'||path==='/terminal/ssh/jobs/'+original){
+   if(offline){status=502;body={error:'gateway'};}
+   else body={job:{...makeJob(finished?'completed':'running',finished?'OK':'parcial'),id:original}};
+  }else{status=503;body={error:'fixture'};}
+  await route.fulfill({status,contentType:'application/json',body:JSON.stringify(body)});
+ });
+ await page.goto('/angular/#overview');
+ await expect(page.getByRole('button',{name:'Retomar última tarefa'})).toBeVisible();
+ expect(await page.evaluate(()=>localStorage.getItem('panel.terminal.ids.v1'))).toBeNull();
+ await page.getByRole('button',{name:'Retomar última tarefa'}).click();
+ await expect(page.getByRole('alert')).toContainText('Sem conexão com o Painel');
+ await expect(page.locator('#sshCommand')).toBeDisabled();
+ offline=false;
+ await page.getByRole('button',{name:'Localizar última tarefa no servidor'}).click();
+ const tracked=page.getByRole('region',{name:'Acompanhamento da tarefa SSH'});
+ await expect(tracked).toContainText(original);
+ await expect(page.locator('#sshCommand')).toBeDisabled();
+ finished=true;await page.reload();
+ await expect(tracked).toContainText('Concluída');
+ await expect(page.getByRole('region',{name:'Resultado do terminal'})).toContainText('OK');
+ expect(await page.evaluate(()=>JSON.parse(localStorage.getItem('panel.terminal.ids.v1'))[0])).toBe(original);
+ expect(requests.every(r=>r.method==='GET')).toBe(true);
+});
+
+test('localizar tarefa do servidor diferente do ID pendente nunca libera bloqueio',async({page})=>{
+ const pending='2'.repeat(32),other='3'.repeat(32);const requests=[];
+ await page.addInitScript(id=>{if(!localStorage.getItem('panel.terminal.ids.v1'))localStorage.setItem('panel.terminal.ids.v1',JSON.stringify([id]));},pending);
+ await page.route('**/api/**',async route=>{
+  const req=route.request(),path=new URL(req.url()).pathname.slice(4),method=req.method();requests.push({path,method});
+  let status=200,body;
+  if(path==='/session')body={authenticated:true,setupRequired:false};
+  else if(path==='/terminal/ssh/status')body={enabled:true,configured:true};
+  else if(path==='/terminal/ssh/jobs/'+pending){status=404;body={error:'missing'};}
+  else if(path==='/terminal/ssh/jobs/current'||path==='/terminal/ssh/jobs/'+other)body={job:{...makeJob('completed','OK'),id:other}};
+  else{status=503;body={error:'fixture'};}
+  await route.fulfill({status,contentType:'application/json',body:JSON.stringify(body)});
+ });
+ await page.goto('/angular/#terminal');
+ const blocked=page.getByRole('region',{name:'Bloqueio de novas execuções'});
+ await expect(blocked).toContainText(pending);
+ await page.getByRole('button',{name:'Localizar última tarefa no servidor'}).click();
+ const view=page.getByRole('region',{name:'Consulta de histórico do Terminal'});
+ await expect(view).toContainText(other);await expect(view.locator('pre')).toHaveText('OK');
+ await expect(blocked).toContainText(pending);
+ await expect(page.locator('#sshCommand')).toBeDisabled();
+ await page.reload();await expect(blocked).toContainText(pending);
+ expect(await page.evaluate(()=>JSON.parse(localStorage.getItem('panel.terminal.ids.v1')))).toEqual([pending,other]);
+ expect(requests.every(r=>r.method==='GET')).toBe(true);
+});
