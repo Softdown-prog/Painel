@@ -47,3 +47,7 @@ A branch Angular também prepara `tools/repo-mcp/http-server.mjs` e `operations/
 ## Executor Rust em modo sombra
 
 `server/rust-executor` contém somente núcleo de decisões em Rust, sem docker.sock, sem socket HTTP e sem permissão operacional. `candidate_allowed` é parecer, nunca autorização executável (`enforcement_allowed` é sempre falso). Manter `server/executor.mjs` como autoridade de produção até existir paridade e benchmarks reais; não implantar o protótipo na VPS nem expor a container privilegiado. A branch permanece separada da main.
+
+## Experiência para agentes de navegador (Dot e outros)
+
+Mantenha URLs estáveis, rótulos textuais acessíveis e indicação do próximo passo. O catálogo `angular/src/task-navigation.ts` só pode apontar para áreas existentes e autenticadas; não inclua ações automáticas nem novos privilégios. Teste navegação por papel/nome acessível em Playwright, incluindo telas pequenas e sessão não autenticada. Diferencie estado confirmado, ausência de dados e falha de transporte. Não trate uma ação solicitada como executada nem repita comandos após perda de confirmação.
