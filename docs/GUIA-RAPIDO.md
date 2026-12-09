@@ -58,3 +58,5 @@ Na Visão geral, abra **O que você quer fazer?** e busque por termos como `erro
 ## Recuperar tarefa após erro de sessão
 
 Se a API devolver 502, o Painel bloqueia a área administrativa: isso não significa sessão expirada ou tarefa interrompida. Clique em **Verificar sessão**. Quando a sessão for confirmada, clique em **Retomar última tarefa** na tela atual ou no Terminal VPS. O navegador só conserva metadados limitados e o identificador; o Terminal consulta a saída original na API. Nenhum comando é reenviado. Se a sessão tiver terminado, faça login primeiro. Se a tarefa não for encontrada, não repita o comando sem verificação externa. A recuperação após reinício da API depende do supervisor persistente instalado e da retenção.
+
+Quando a sessão não puder ser confirmada, o Painel também fará novas consultas GET de sessão a cada 15, 30 e no máximo 60 segundos enquanto a aba estiver visível. Isso não faz login nem executa comandos. Para comunicar uma falha, abra **Diagnóstico da conexão** e clique em **Copiar diagnóstico**. O relatório contém somente horário UTC, status HTTP, código conhecido e Ray ID quando disponível; nenhum dado de tarefa ou credencial.

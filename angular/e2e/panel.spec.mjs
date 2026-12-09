@@ -297,3 +297,37 @@ test('fechar drawer pelo fundo devolve foco ao controle de abertura',async ({pag
   await expect(page.locator('#navigationPanel')).toBeHidden();
   await expect(trigger).toBeFocused();
 });
+
+
+test('sessão indisponível tem diagnóstico seguro e recuperação automática somente GET',async({page,context})=>{
+ await context.grantPermissions(['clipboard-read','clipboard-write']);
+ await page.clock.install();
+ let ready=false,checks=0;const requests=[];
+ await page.route('**/api/**',async route=>{
+  const req=route.request();const path=new URL(req.url()).pathname;requests.push(req.method()+' '+path);
+  if(path==='/api/session'){
+   checks++;
+   await route.fulfill({status:ready?200:502,contentType:'application/json',headers:{'cf-ray':'abcdef1234567890-GRU'},
+    body:JSON.stringify(ready?{authenticated:true,setupRequired:false}:{code:'UPSTREAM_UNAVAILABLE',upstreamStatus:502,error:'private-token-DO-NOT-COPY',secret:'private-cookie-DO-NOT-COPY'})});
+  }else await route.fulfill({status:503,contentType:'application/json',body:'{"error":"Fixture"}'});
+ });
+ await page.goto('/angular/#overview');
+ await expect(page.getByRole('alert')).toContainText('API indisponível');
+ await expect(page.locator('.metric')).toHaveCount(0);
+ await page.getByText('Diagnóstico da conexão',{exact:true}).click();
+ await page.getByRole('button',{name:'Copiar diagnóstico'}).click();
+ await expect(page.getByText('Diagnóstico copiado.',{exact:true})).toBeVisible();
+ const report=await page.evaluate(()=>navigator.clipboard.readText());
+ expect(report).toContain('HTTP: 502');expect(report).toContain('UPSTREAM_UNAVAILABLE');expect(report).toContain('abcdef1234567890-GRU');
+ expect(report).not.toMatch(/private-token|private-cookie/);
+ expect(checks).toBe(1);
+ await page.clock.fastForward(15000);
+ await expect.poll(()=>checks).toBe(2);
+ await expect(page.getByRole('button',{name:'Verificar sessão'})).toBeEnabled();
+ ready=true;
+ await page.clock.fastForward(30000);
+ await expect(page.getByRole('button',{name:'Sair'})).toBeVisible();
+ expect(checks).toBe(3);
+ expect(requests.every(x=>x.startsWith('GET '))).toBe(true);
+ await expect(page.getByText('Diagnóstico da conexão',{exact:true})).toHaveCount(0);
+});

@@ -66,6 +66,16 @@
           } @else if (!session()) {
             <p><strong>API indisponível — sessão não confirmada.</strong> Isso não confirma que a sessão expirou nem que uma tarefa terminou. Verifique a sessão novamente. Nenhum comando será reenviado.</p>
             <button type="button" class="secondary" [disabled]="sessionChecking() || logoutUnconfirmed()" (click)="verifySession()">{{sessionChecking() ? 'Verificando…' : 'Verificar sessão'}}</button>
+            <p role="status">A verificação é repetida automaticamente enquanto esta aba estiver visível, com intervalo de 15 a 60 segundos. Apenas a sessão será consultada.</p>
+            @if(connectionDiagnostic()){
+              <details class="connection-diagnostic">
+                <summary>Diagnóstico da conexão</summary>
+                <pre tabindex="0">{{connectionDiagnostic()}}</pre>
+                <button type="button" class="secondary" (click)="copyConnectionDiagnostic()">Copiar diagnóstico</button>
+                @if(diagnosticCopy()==='copied'){<p role="status">Diagnóstico copiado.</p>}
+                @else if(diagnosticCopy()==='failed'){<p role="status">Não foi possível copiar. Selecione o texto acima manualmente.</p>}
+              </details>
+            }
           } @else if (session()?.setupRequired) {
             <p>O administrador ainda não foi configurado. Utilize o código inicial guardado exclusivamente na VPS para criar a senha de acesso.</p>
             <form (submit)="prepareSetup($event)" autocomplete="off">
