@@ -30,6 +30,14 @@ export class TerminalComponent implements OnInit,OnDestroy {
   readonly uncertain=signal(true);
   readonly trackedId=signal<string|null>(null);
   readonly history=signal<string[]>([]);
+  // trackedId is the execution guard; history selection never changes it or its storage.
+  readonly viewedId=signal<string|null>(null);
+  readonly viewedJob=signal<TerminalJob|null>(null);
+  readonly historyLoading=signal(false);
+  readonly historyError=signal('');
+  readonly historyCopy=signal<'idle'|'copied'|'failed'>('idle');
+  private historyEpoch=0;
+  private historyAbort:AbortController|null=null;
   readonly confirmedAt=signal<string|null>(null);
   readonly missing=signal(false);
   readonly expired=signal(false);
@@ -55,7 +63,7 @@ export class TerminalComponent implements OnInit,OnDestroy {
     }catch{/* Never discard a server-confirmed result due to optional metadata. */}
   }
   async releaseMissing():Promise<void>{
-    if(!this.releasePending()||!this.missing()||!this.uncertain()||this.busy())return;
+    if(this.viewedId()||!this.releasePending()||!this.missing()||!this.uncertain()||this.busy())return;
     const id=this.trackedId();
     try{const ids=this.readHistory().filter(item=>item!==id);localStorage.setItem(HISTORY_KEY,JSON.stringify(ids));this.history.set(ids);}
     catch{return;}
@@ -82,14 +90,67 @@ export class TerminalComponent implements OnInit,OnDestroy {
   }
   async selectHistory(event:Event):Promise<void>{
     const target=event.target;
-    if(!(target instanceof HTMLSelectElement)||!ID.test(target.value)||this.busy()||this.stopping()||this.uncertain()||this.job()?.state==='running')return;
-    this.jobEpoch++;this.job.set(null);this.result.set(null);this.output.set('');this.restoreConfirmation(target.value);this.expired.set(false);this.missing.set(false);
-    this.trackedId.set(target.value);this.uncertain.set(true);await this.pollJob();
+    if(!(target instanceof HTMLSelectElement)||this.destroyed||this.busy()||this.stopping())return;
+    if(!target.value||target.value===this.trackedId()){this.closeHistory();return;}
+    if(!ID.test(target.value)||!this.history().includes(target.value))return;
+    this.cancel();this.stopPending.set(false);this.releasePending.set(false);
+    this.viewedId.set(target.value);
+    await this.refreshHistory();
   }
-  private communicationLost():void{
-    this.uncertain.set(true);this.stopPending.set(false);
+  closeHistory():void{
+    this.historyEpoch++;
+    this.historyAbort?.abort();this.historyAbort=null;
+    this.viewedId.set(null);this.viewedJob.set(null);this.historyLoading.set(false);
+    this.historyError.set('');this.historyCopy.set('idle');
+  }
+  async resumeLastTask():Promise<void>{
+    this.closeHistory();await this.refresh();
+  }
+  async refreshHistory():Promise<void>{
+    const id=this.viewedId();
+    if(!id||this.destroyed||!this.history().includes(id))return;
+    const epoch=++this.historyEpoch;
+    this.historyAbort?.abort();
+    const controller=new AbortController();this.historyAbort=controller;
+    this.viewedJob.set(null);this.historyError.set('');this.historyCopy.set('idle');
+    this.historyLoading.set(true);
+    try{
+      const response=await this.api<{job:TerminalJob|null}>('/terminal/ssh/jobs/'+id,'GET',undefined,
+        AbortSignal.any([controller.signal,AbortSignal.timeout(25000)]));
+      if(this.destroyed||epoch!==this.historyEpoch)return;
+      if(!response.job){this.historyError.set('Tarefa do histórico não localizada. A retenção não foi confirmada.');return;}
+      this.validateJob(response.job);
+      if(response.job.id!==id)throw Error('Identificador divergente.');
+      // Only this read-only view changes. Never call remember, applyJob or saveConfirmation here.
+      this.viewedJob.set(response.job);
+    }catch(error){
+      if(this.destroyed||epoch!==this.historyEpoch)return;
+      if(error instanceof TerminalHttpError&&error.status===404)
+        this.historyError.set('Tarefa do histórico não localizada (HTTP 404). A retenção não foi confirmada.');
+      else if(error instanceof TerminalHttpError&&error.status===410)
+        this.historyError.set('Tarefa do histórico expirada (HTTP 410). A retenção terminou.');
+      else this.historyError.set('Falha de conexão ao consultar o histórico'+this.connectionDetail(error)+'. Tente consultar novamente.');
+    }finally{
+      if(epoch===this.historyEpoch){this.historyLoading.set(false);this.historyAbort=null;}
+    }
+  }
+  async copyHistoryOutput():Promise<void>{
+    const job=this.viewedJob();
+    if(!job?.output||this.destroyed)return;
+    this.historyCopy.set('idle');
+    try{
+      await navigator.clipboard.writeText(job.output);
+      if(!this.destroyed&&this.viewedJob()===job)this.historyCopy.set('copied');
+    }catch{if(!this.destroyed&&this.viewedJob()===job)this.historyCopy.set('failed');}
+  }
+  private connectionDetail(error:unknown):string{
+    return error instanceof TerminalHttpError?' (HTTP '+error.status+')':
+      error instanceof Error&&error.name==='TimeoutError'?' (tempo limite/timeout)':'';
+  }
+  private communicationLost(error?:unknown):void{
+    this.uncertain.set(true);this.stopPending.set(false);this.cancel();
     const state=this.lastConfirmed(),at=this.confirmedAt();
-    this.error.set('Sem conexão com o Painel. Último estado confirmado: '+(state&&at?this.stateLabel(state)+' às '+at:'nenhum; envio ou execução não confirmados.'));
+    this.error.set('Sem conexão com o Painel. Último estado confirmado: '+(state&&at?this.stateLabel(state)+' às '+at:'nenhum; envio ou execução não confirmados.')+this.connectionDetail(error));
   }
   readonly error=signal('');
   readonly executedAt=signal<string|null>(null);
@@ -104,6 +165,7 @@ export class TerminalComponent implements OnInit,OnDestroy {
   }
   ngOnDestroy():void {
     this.destroyed=true;
+    this.closeHistory();
     this.jobEpoch++;
     if(this.polling!==null)clearInterval(this.polling);
     this.polling=null;
@@ -115,9 +177,9 @@ export class TerminalComponent implements OnInit,OnDestroy {
     this.job.set(null);
     this.status.set(null);
   }
-  private async api<T>(path:string,method='GET',data?:object):Promise<T>{
+  private async api<T>(path:string,method='GET',data?:object,requestSignal=AbortSignal.timeout(25000)):Promise<T>{
     const response=await fetch('/api'+path,{method,credentials:'same-origin',
-      cache:'no-store',redirect:'error',signal:AbortSignal.timeout(25000),headers:data?{'content-type':'application/json'}:{accept:'application/json'},
+      cache:'no-store',redirect:'error',signal:requestSignal,headers:data?{'content-type':'application/json'}:{accept:'application/json'},
       ...(data?{body:JSON.stringify(data)}:{})});
     if(response.status===401){if(!this.destroyed)this.sessionExpired.emit();throw new TerminalHttpError(401);}
     if(!response.ok)throw new TerminalHttpError(response.status);
@@ -136,16 +198,16 @@ export class TerminalComponent implements OnInit,OnDestroy {
       this.status.set(status);
       if(!status.enabled||!status.configured){this.cancel();this.uncertain.set(true);}
       else await this.pollJob();
-    }catch{if(!this.destroyed){this.status.set(null);this.cancel();this.communicationLost();}}
+    }catch(error){if(!this.destroyed){this.status.set(null);this.cancel();this.communicationLost(error);}}
     finally{this.checking.set(false);}
   }
   choose(value:string):void {
-    if(this.busy()||this.destroyed)return;
+    if(this.busy()||this.destroyed||this.viewedId()||this.uncertain()||this.job()?.state==='running')return;
     this.command.set(value);
     this.cancel();
   }
   updateCommand(event:Event):void {
-    if(this.busy()||this.destroyed)return;
+    if(this.busy()||this.destroyed||this.viewedId()||this.uncertain()||this.job()?.state==='running')return;
     const field=event.target;
     if(!(field instanceof HTMLTextAreaElement))return;
     this.command.set(field.value);
@@ -153,7 +215,7 @@ export class TerminalComponent implements OnInit,OnDestroy {
   }
   prepare(event:Event):void {
     event.preventDefault();
-    if(this.busy()||this.checking()||this.destroyed||this.uncertain()||
+    if(this.busy()||this.checking()||this.destroyed||this.viewedId()||this.uncertain()||
        this.job()?.state==='running'||!this.status()?.configured||!this.status()?.enabled)return;
     const value=this.command();
     if(!validTerminalCommand(value)){
@@ -166,7 +228,7 @@ export class TerminalComponent implements OnInit,OnDestroy {
   }
   cancel():void {this.pending.set(false);this.preparedCommand=null;}
   async execute():Promise<void>{
-    if(this.busy()||this.destroyed||this.uncertain()||this.job()?.state==='running')return;
+    if(this.busy()||this.checking()||this.stopping()||this.destroyed||this.viewedId()||this.uncertain()||this.job()?.state==='running')return;
     const value=this.command();
     const status=this.status();
     if(!confirmedTerminalCommand(this.preparedCommand,value,
@@ -189,7 +251,7 @@ export class TerminalComponent implements OnInit,OnDestroy {
       if(response.job?.id!==id)throw Error('Identificador divergente.');
       this.applyJob(response.job);this.uncertain.set(false);
       this.command.set('');
-    }catch{if(!this.destroyed){this.command.set('');this.communicationLost();}}
+    }catch(error){if(!this.destroyed){this.command.set('');this.communicationLost(error);}}
     finally{this.busy.set(false);}
   }
   async pollJob():Promise<void>{
@@ -218,7 +280,7 @@ export class TerminalComponent implements OnInit,OnDestroy {
         if(e instanceof TerminalHttpError&&e.status===410&&this.trackedId()){
           this.job.set(null);this.result.set(null);this.output.set('');this.expired.set(true);this.missing.set(false);this.uncertain.set(false);this.releasePending.set(false);this.error.set('Tarefa expirada. A retenção do servidor terminou; a saída não está mais disponível.');
         }else if(e instanceof TerminalHttpError&&e.status===404&&this.trackedId())this.markMissing();
-        else this.communicationLost();
+        else this.communicationLost(e);
       }
     }finally{
       if(this.pollInFlightEpoch===epoch)this.pollInFlightEpoch=null;
@@ -228,12 +290,15 @@ export class TerminalComponent implements OnInit,OnDestroy {
     this.missing.set(true);this.expired.set(false);this.uncertain.set(true);this.stopPending.set(false);
     this.error.set('Tarefa não localizada (pode ter expirado ou não ter sido recebida). A execução não pode ser confirmada. Não reenvie o comando sem verificar a VPS.');
   }
-  private applyJob(job:TerminalJob):void{
+  private validateJob(job:TerminalJob):void{
     if(!job||!/^[a-f0-9]{32}$/.test(job.id)||
       !['running','completed','failed','cancelled','timed_out'].includes(job.state)||
       typeof job.output!=='string'||typeof job.truncated!=='boolean'||
       !Number.isFinite(job.durationMs)||typeof job.startedAt!=='string')
       throw Error('Estado da tarefa SSH inválido.');
+  }
+  private applyJob(job:TerminalJob):void{
+    this.validateJob(job);
     if(this.job()?.id!==job.id||this.output()!==job.output)this.copyFeedback.set('idle');
     this.job.set(job);this.saveConfirmation(job,new Date().toISOString());
     if(job.state!=='running')this.stopPending.set(false);
@@ -244,28 +309,28 @@ export class TerminalComponent implements OnInit,OnDestroy {
       truncated:job.truncated,timedOut:job.state==='timed_out'});
   }
   requestStop():void{
-    if(this.job()?.state==='running'&&!this.busy()&&!this.uncertain())this.stopPending.set(true);
+    if(!this.viewedId()&&this.job()?.state==='running'&&!this.busy()&&!this.uncertain())this.stopPending.set(true);
   }
   async stopJob():Promise<void>{
     const job=this.job();
-    if(!job||job.state!=='running'||!this.stopPending()||this.busy()||this.uncertain())return;
+    if(this.viewedId()||!job||job.state!=='running'||!this.stopPending()||this.busy()||this.uncertain())return;
     this.stopPending.set(false);
     this.jobEpoch++; // Reject polls that predate this cancellation request.
     this.stopping.set(true);this.error.set('');
     try{
       const response=await this.api<{job:TerminalJob}>('/terminal/ssh/jobs/'+job.id+'/cancel','POST');
       if(!this.destroyed){if(response.job?.id!==job.id)throw Error('Identificador divergente.');this.applyJob(response.job);}
-    }catch{if(!this.destroyed)this.communicationLost();}
+    }catch(error){if(!this.destroyed)this.communicationLost(error);}
     finally{this.stopping.set(false);}
   }
   clear():void {
-    if(this.job()?.state==='running'||this.uncertain())return;
+    if(this.viewedId()||this.job()?.state==='running'||this.uncertain())return;
     this.result.set(null);this.output.set('');this.error.set('');
     this.copyFeedback.set('idle');
   }
   async copyOutput():Promise<void>{
     const value=this.output();
-    if(!value||this.destroyed)return;
+    if(!value||this.destroyed||this.viewedId())return;
     const jobId=this.job()?.id;
     this.copyFeedback.set('idle');
     try{

@@ -319,3 +319,54 @@ test('502 na sessão bloqueia dados e recupera a tarefa original após recarrega
   expect(posts).toBe(1);
  }finally{release();}
 });
+
+
+test('histórico somente leitura não substitui o ID pendente 404 nem libera novos comandos após recarga',async({page})=>{
+ const pending='a'.repeat(32),older='b'.repeat(32),expired='c'.repeat(32);
+ const history=[pending,older,expired];let authenticated=true,olderStatus=200;const requests=[];
+ await page.addInitScript(({history})=>{
+  if(!localStorage.getItem('panel.terminal.ids.v1'))localStorage.setItem('panel.terminal.ids.v1',JSON.stringify(history));
+ },{history});
+ await page.route('**/api/**',async route=>{
+  const req=route.request(),path=new URL(req.url()).pathname.slice(4),method=req.method();
+  requests.push({path,method});let status=200,body;
+  if(path==='/session')body={authenticated,setupRequired:false};
+  else if(!authenticated){status=401;body={error:'Sessão necessária'};}
+  else if(path==='/terminal/ssh/status')body={enabled:true,configured:true};
+  else if(path==='/terminal/ssh/jobs/'+pending){status=404;body={error:'Tarefa não encontrada.'};}
+  else if(path==='/terminal/ssh/jobs/'+older){status=olderStatus;body=status===200?{job:{...makeJob('completed','saída histórica original'),id:older}}:{error:'gateway'};}
+  else if(path==='/terminal/ssh/jobs/'+expired){status=410;body={error:'Tarefa expirada.'};}
+  else{status=503;body={error:'Não esperado'};}
+  await route.fulfill({status,contentType:'application/json',body:JSON.stringify(body)});
+ });
+ await page.goto('/angular/#terminal');
+ const blocked=page.getByRole('region',{name:'Bloqueio de novas execuções'});
+ await expect(blocked).toContainText(pending);await expect(blocked).toContainText('Tarefa não localizada');
+ await expect(page.locator('#terminalHistory')).toBeEnabled();
+ await page.locator('#terminalHistory').selectOption(older);
+ const view=page.getByRole('region',{name:'Consulta de histórico do Terminal'});
+ await expect(view).toContainText(older);await expect(view.locator('pre')).toHaveText('saída histórica original');
+ await expect(blocked).toContainText(pending);
+ await expect(page.locator('#sshCommand')).toBeDisabled();
+ await expect(page.getByRole('button',{name:'Preparar execução'})).toBeDisabled();
+ // A second lookup failure must not change the original guard or show an earlier output.
+ olderStatus=502;await view.getByRole('button',{name:'Atualizar consulta do histórico'}).click();
+ await expect(view.getByRole('alert')).toContainText('HTTP 502');await expect(view.locator('pre')).toHaveCount(0);
+ await page.locator('#terminalHistory').selectOption(expired);
+ await expect(view.getByRole('alert')).toContainText('expirada (HTTP 410)');
+ await expect(blocked).toContainText(pending);
+ expect(await page.evaluate(()=>JSON.parse(localStorage.getItem('panel.terminal.ids.v1')))).toEqual(history);
+ await page.reload();
+ await expect(blocked).toContainText(pending);await expect(blocked).toContainText('Tarefa não localizada');
+ await expect(page.getByRole('button',{name:'Preparar execução'})).toBeDisabled();
+ await expect(view).toHaveCount(0);
+ olderStatus=200;await page.locator('#terminalHistory').selectOption(older);
+ await expect(view.locator('pre')).toHaveText('saída histórica original');
+ // A 401 on the history GET locks the shell, not just this view.
+ authenticated=false;await view.getByRole('button',{name:'Atualizar consulta do histórico'}).click();
+ await expect(page.locator('#login-password')).toBeVisible();
+ await expect(page.locator('panel-vps-terminal')).toHaveCount(0);
+ expect(await page.evaluate(()=>JSON.parse(localStorage.getItem('panel.terminal.ids.v1')))).toEqual(history);
+ expect(requests.filter(x=>x.method==='POST')).toHaveLength(0);
+ expect(requests.some(x=>x.method==='GET'&&x.path==='/terminal/ssh/jobs/'+older)).toBe(true);
+});
