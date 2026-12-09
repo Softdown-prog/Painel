@@ -46,7 +46,7 @@ export class TerminalComponent implements OnInit,OnDestroy {
   readonly confirmedAt=signal<string|null>(null);
   readonly missing=signal(false);
   readonly expired=signal(false);
-  readonly releasePending=signal(false);
+  readonly verifyingMissing=signal(false);
   readonly lastConfirmed=signal<TerminalJob['state']|null>(null);
   private static readonly META_KEY='panel.terminal.confirmed.v1';
   private restoreConfirmation(id:string|null):void{
@@ -68,14 +68,26 @@ export class TerminalComponent implements OnInit,OnDestroy {
     }catch{/* Never discard a server-confirmed result due to optional metadata. */}
   }
   async releaseMissing():Promise<void>{
-    if(this.serverRecovery()||this.viewedId()||!this.releasePending()||!this.missing()||!this.uncertain()||this.busy())return;
     const id=this.trackedId();
-    try{const ids=this.readHistory().filter(item=>item!==id);localStorage.setItem(HISTORY_KEY,JSON.stringify(ids));this.history.set(ids);}
-    catch{return;}
-    this.releasePending.set(false);this.jobEpoch++;this.trackedId.set(null);this.job.set(null);this.output.set('');this.result.set(null);this.restoreConfirmation(null);this.missing.set(false);this.expired.set(false);this.command.set('');this.cancel();
-    // A fresh current query still discovers any active job. No POST is issued.
-    await this.pollJob();
+    if(!id||this.serverRecovery()||this.viewedId()||!this.missing()||!this.uncertain()||
+      this.busy()||this.checking()||this.verifyingMissing()||this.destroyed)return;
+    this.verifyingMissing.set(true);
+    const epoch=++this.jobEpoch; // Ignore observations started before host reconciliation.
+    try{
+      const {retired}=await this.api<{retired:boolean}>('/terminal/ssh/jobs/'+id+'/retire','POST');
+      if(this.destroyed||epoch!==this.jobEpoch||this.trackedId()!==id)return;
+      if(retired!==true){
+        this.error.set('A VPS não liberou uma nova execução. Ainda pode haver uma tarefa em andamento.');
+        return;
+      }
+      this.job.set(null);this.output.set('');this.result.set(null);this.command.set('');this.cancel();
+      this.uncertain.set(false);this.error.set('');
+      this.missingReleased.set(true);
+    }catch(error){
+      if(!this.destroyed&&epoch===this.jobEpoch){this.communicationLost(error);}
+    }finally{this.verifyingMissing.set(false);}
   }
+  readonly missingReleased=signal(false);
   readonly sessionExpired=angularOutput<void>();
   readonly stateLabel=(state:TerminalJob['state']):string=>({running:'Em execução',completed:'Concluída',failed:'Finalizada com falha',cancelled:'Cancelada',timed_out:'Tempo limite atingido'})[state];
   static hasStoredTask():boolean{
@@ -98,7 +110,7 @@ export class TerminalComponent implements OnInit,OnDestroy {
     if(!(target instanceof HTMLSelectElement)||this.destroyed||this.busy()||this.stopping()||this.serverRecovery())return;
     if(!target.value||target.value===this.trackedId()){this.closeHistory();return;}
     if(!ID.test(target.value)||!this.history().includes(target.value))return;
-    this.cancel();this.stopPending.set(false);this.releasePending.set(false);
+    this.cancel();this.stopPending.set(false);
     this.historyLastReceipt.set(null);
     this.viewedId.set(target.value);
     await this.refreshHistory();
@@ -298,7 +310,7 @@ export class TerminalComponent implements OnInit,OnDestroy {
     // Reserve and persist the identity BEFORE the first and only POST.
     const id=crypto.randomUUID().replace(/-/g,'');
     try{this.remember(id);}catch{this.cancel();this.error.set('Não foi possível guardar o identificador. Nenhum comando enviado.');return;}
-    this.job.set(null);this.restoreConfirmation(null);this.missing.set(false);this.expired.set(false);
+    this.job.set(null);this.restoreConfirmation(null);this.missing.set(false);this.expired.set(false);this.missingReleased.set(false);
     this.cancel();
     this.jobEpoch++; // Invalidate any GET started before this command.
     this.busy.set(true);this.error.set('');
@@ -314,7 +326,7 @@ export class TerminalComponent implements OnInit,OnDestroy {
     finally{this.busy.set(false);}
   }
   async pollJob():Promise<void>{
-    if(this.destroyed||this.busy()||this.stopping()||!this.status()?.configured)return;
+    if(this.destroyed||this.busy()||this.stopping()||this.verifyingMissing()||!this.status()?.configured)return;
     const epoch=this.jobEpoch;
     if(this.pollInFlightEpoch===epoch)return; // One poll per generation.
     this.pollInFlightEpoch=epoch;
@@ -326,7 +338,7 @@ export class TerminalComponent implements OnInit,OnDestroy {
         if(id&&response.job.id!==id)throw Error('Identificador divergente.');
         if(!id)this.remember(response.job.id);
         this.applyJob(response.job);
-        this.missing.set(false);this.expired.set(false);this.releasePending.set(false);
+        this.missing.set(false);this.expired.set(false);
         if(response.job.stateConfirmed===false)this.communicationLost();else {this.uncertain.set(false);this.error.set('');}
       }else if(id){
         await this.checkMissingJob(id,epoch);
@@ -338,7 +350,7 @@ export class TerminalComponent implements OnInit,OnDestroy {
     }catch(e){
       if(!this.destroyed&&epoch===this.jobEpoch){
         if(e instanceof TerminalHttpError&&e.status===410&&this.trackedId()){
-          this.job.set(null);this.result.set(null);this.output.set('');this.expired.set(true);this.missing.set(false);this.uncertain.set(false);this.releasePending.set(false);this.error.set('Tarefa expirada. A retenção do servidor terminou; a saída não está mais disponível.');
+          this.job.set(null);this.result.set(null);this.output.set('');this.expired.set(true);this.missing.set(false);this.uncertain.set(false);this.error.set('Tarefa expirada. A retenção do servidor terminou; a saída não está mais disponível.');
         }else if(e instanceof TerminalHttpError&&e.status===404&&this.trackedId())await this.checkMissingJob(this.trackedId()!,epoch);
         else this.communicationLost(e);
       }
@@ -366,14 +378,14 @@ export class TerminalComponent implements OnInit,OnDestroy {
       // Keep the old ID and confirmation in history. A new, explicitly
       // confirmed submission will allocate its own ID through execute().
       this.job.set(null);this.result.set(null);this.output.set('');
-      this.missing.set(true);this.expired.set(false);this.releasePending.set(false);
+      this.missing.set(true);this.expired.set(false);
       this.uncertain.set(false);this.error.set('');
     }catch(error){
       if(!this.destroyed&&epoch===this.jobEpoch&&this.trackedId()===id)this.communicationLost(error);
     }
   }
   private markMissing():void{
-    this.missing.set(true);this.expired.set(false);this.uncertain.set(true);this.stopPending.set(false);
+    this.missingReleased.set(false);this.missing.set(true);this.expired.set(false);this.uncertain.set(true);this.stopPending.set(false);
     this.error.set('Tarefa não localizada (pode ter expirado ou não ter sido recebida). A execução não pode ser confirmada. Não reenvie o comando sem verificar a VPS.');
   }
   private validateJob(job:TerminalJob):void{

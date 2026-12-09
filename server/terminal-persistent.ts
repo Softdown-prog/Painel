@@ -48,7 +48,7 @@ function validReceipt(raw:unknown,id:string,state:State|undefined):boolean{
   receipt.retentionSeconds===3600&&receipt.retentionMaxJobs===12;
 }
 
-export async function hostRequest(action:'start'|'status'|'current'|'cancel',
+export async function hostRequest(action:'start'|'status'|'current'|'cancel'|'retire',
  id?:string,command?:string):Promise<Record<string,unknown>>{
  const settings=terminalSshConfig();
  if(!settings.valid)throw Error('A conexão SSH não está configurada.');
@@ -121,6 +121,12 @@ export class PersistentTerminalJobManager {
   const job=this.parse(result);
   if(!job||job.id!==id)throw Error('Identificador de tarefa inconsistente.');
   return job;
+ }
+ async retireMissing(id:string):Promise<boolean>{
+  if(!JOB_ID.test(id))return false;
+  const result=await this.request('retire',id);
+  if(typeof result['retired']!=='boolean')throw Error('Resposta de verificação inválida.');
+  return result['retired'];
  }
  async cancel(id:string):Promise<HostJob|null>{
   if(!JOB_ID.test(id))return null;

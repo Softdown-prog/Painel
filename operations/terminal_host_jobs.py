@@ -27,6 +27,7 @@ MAX_OUTPUT = 64_000  # retain the newest 64k bytes, bounded host disk and API pa
 MAX_AGE = 3600
 MAX_RUNTIME = 1800
 MAX_JOBS = 12
+MAX_RETIRED_IDS = 256
 
 def now():
     return datetime.now(timezone.utc).isoformat(timespec='milliseconds').replace('+00:00', 'Z')
@@ -258,14 +259,54 @@ def public(data):
             'stateConfirmed':data.get('stateConfirmed',True),
             'receipt':data.get('receipt')}
 
+def retired_ids():
+    """Short-lived admission vetoes, independent of the output history."""
+    path=ROOT/'retired-ids.json'
+    if path.is_symlink():
+        raise ValueError('Unsafe retirement index')
+    if not path.exists():
+        return {}
+    data=json.loads(path.read_text())
+    if not isinstance(data,dict) or any(not ID.fullmatch(k) or type(v) is not int for k,v in data.items()):
+        raise ValueError('Invalid retirement index')
+    return {k:v for k,v in data.items() if time.time()-v<=MAX_AGE}
+
+def no_loaded_unit(job_id):
+    # Unlike show on a missing unit, a successful list can positively return
+    # zero matches. A timeout, error, or any listed unit keeps the guard.
+    result=subprocess.run(['systemctl','list-units','--all','--plain','--no-legend',
+                           '--no-pager',unit(job_id)],
+                          capture_output=True,text=True,timeout=5)
+    return result.returncode==0 and not result.stdout.strip()
+
+def retire_missing(job_id):
+    """Called under the same lock as start; never launches or cancels anything."""
+    check_id(job_id)
+    entries=prune(strict=True)
+    if any(entry['state']=='running' for entry in entries):
+        return {'retired':False}
+    if any(entry['id']==job_id for entry in entries) or job_id in expired_ids():
+        return {'retired':False}
+    # Do not infer absence from a deleted/corrupt receipt or a systemd outage.
+    if (ROOT/('script-'+job_id+'.sh')).exists() or (ROOT/('output-'+job_id+'.txt')).exists():
+        return {'retired':False}
+    if not no_loaded_unit(job_id):
+        return {'retired':False}
+    retired=retired_ids()
+    if job_id not in retired and len(retired)>=MAX_RETIRED_IDS:
+        return {'retired':False}
+    retired[job_id]=int(time.time())
+    atomic(ROOT/'retired-ids.json',encode(retired).encode('utf-8'))
+    return {'retired':True}
+
 def start(job_id, fingerprint):
     check_id(job_id)
     if not FP.fullmatch(fingerprint):
         raise ValueError('Invalid command fingerprint')
     # Shared across API replicas and restarts; do not accept two simultaneous jobs.
     existing=prune(strict=True)
-    if job_id in expired_ids():
-        raise ValueError('Job identity expired')
+    if job_id in expired_ids() or job_id in retired_ids():
+        raise ValueError('Job identity expired or retired')
     previous=read_meta(job_id)
     if previous:
         if previous['fingerprint']!=fingerprint:
@@ -402,10 +443,14 @@ def main():
             entries=prune()
             entry=next((item for item in entries if item['id']==job_id),None)
             answer={'job':public(entry),'expired':entry is None and job_id in expired_ids()}
+        elif action=='retire' and len(sys.argv)==3:
+            answer=retire_missing(sys.argv[2])
         elif action=='cancel' and len(sys.argv)==3:
             answer=cancel(check_id(sys.argv[2]))
         elif action=='prune' and len(sys.argv)==2:
             prune()
+            if (ROOT/'retired-ids.json').exists():
+                atomic(ROOT/'retired-ids.json',encode(retired_ids()).encode('utf-8'))
             answer={'ok':True}
         elif action=='run' and len(sys.argv)==3:
             sys.exit(run(check_id(sys.argv[2])))

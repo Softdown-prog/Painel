@@ -555,3 +555,43 @@ test('recibo de tarefa concluída ausente permite comando novo, mas não reenvia
  await expect(page.getByRole('region',{name:'Resultado do terminal'})).toContainText('novo');
  expect(await page.evaluate(()=>JSON.parse(localStorage.getItem('panel.terminal.ids.v1')))).toContain(old);
 });
+
+test('after 502 and missing ID the host can release a fresh command, never resend the old one',async({page})=>{
+ const sent=[];const retirements=[];let available=false;
+ await page.route('**/api/**',async route=>{
+  const req=route.request(), path=new URL(req.url()).pathname.slice(4);
+  let status=200, body={};
+  if(path==='/session')body={authenticated:true,setupRequired:false};
+  else if(path==='/terminal/ssh/status')body={enabled:true,configured:true};
+  else if(path==='/terminal/ssh/jobs/current')body={job:null};
+  else if(path==='/terminal/ssh/jobs'&&req.method()==='POST'){
+   sent.push(req.postDataJSON());
+   if(sent.length===1){status=502;body={error:'Gateway indisponível'};}
+   else body={job:{...makeJob('completed','novo'),id:sent.at(-1).requestId}};
+  }else if(sent.length&&path==='/terminal/ssh/jobs/'+sent[0].requestId+'/retire'&&req.method()==='POST'){
+   retirements.push(req.postData());body={retired:available};
+  }else{status=404;body={error:'Tarefa não encontrada'};}
+  await route.fulfill({status,contentType:'application/json',body:JSON.stringify(body)});
+ });
+ await page.goto('/angular/#terminal');
+ const field=page.locator('#sshCommand');
+ const submit=async command=>{
+   await field.fill(command);
+   await page.getByRole('button',{name:'Preparar execução'}).click();
+   await page.getByRole('button',{name:'Confirmar execução'}).click();
+ };
+ await submit('printf antigo');
+ const verify=page.getByRole('button',{name:'Verificar e liberar novo comando'});
+ await verify.click();
+ await expect.poll(()=>retirements.length).toBe(1);
+ await expect(field).toBeDisabled();
+ available=true;
+ await verify.click();
+ await expect(field).toBeEnabled();
+ expect(sent.map(s=>s.command)).toEqual(['printf antigo']);
+ await expect(field).toHaveValue('');
+ await submit('printf novo');
+ await expect(page.getByRole('region',{name:'Resultado do terminal'})).toContainText('novo');
+ expect(sent.map(s=>s.command)).toEqual(['printf antigo','printf novo']);
+ expect(sent[1].requestId).not.toBe(sent[0].requestId);
+});

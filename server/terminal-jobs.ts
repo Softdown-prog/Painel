@@ -211,6 +211,14 @@ export async function handleSshTerminalJobRoute(req:IncomingMessage,res:ServerRe
   if(!job){deps.send(res,429,{error:'Já existe uma tarefa SSH em execução. Consulte o andamento antes de iniciar outra.'});return true;}
   deps.send(res,202,{job});return true;
  }
+ const retire=/^\/terminal\/ssh\/jobs\/([a-f0-9]{32})\/retire$/.exec(path);
+ if(retire?.[1]&&req.method==='POST'){
+  if(!(jobs instanceof PersistentTerminalJobManager)){
+   deps.send(res,409,{error:'A verificação exige o supervisor persistente na VPS.'});return true;
+  }
+  try{deps.send(res,200,{retired:await jobs.retireMissing(retire[1])});}catch{respondFailure();}
+  return true;
+ }
  const match=/^\/terminal\/ssh\/jobs\/([a-f0-9]{32})(\/cancel)?$/.exec(path);
  if(match){
   const id=match[1];

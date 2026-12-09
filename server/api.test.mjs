@@ -61,6 +61,7 @@ test('setup, login, session and logout require the edge key', async () => {
     assert.equal((await request('/terminal/ssh/exec', 'POST', { command:'whoami' })).response.status, 401);
     const unknownJob='/terminal/ssh/jobs/'+'a'.repeat(32);
     assert.equal((await request('/terminal/ssh/jobs/current')).response.status,401);
+    assert.equal((await request(unknownJob+'/retire','POST',{})).response.status,401);
     assert.equal((await request(unknownJob)).response.status,401);
     assert.equal((await request(unknownJob+'/cancel','POST',{})).response.status,401);
     assert.equal((await request('/terminal/ssh/jobs','POST',{command:'printf test',requestId:'a'.repeat(32)})).response.status,401);

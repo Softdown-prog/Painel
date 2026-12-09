@@ -33,6 +33,33 @@ class TestHostTerminalJobs(unittest.TestCase):
             with self.subTest(bad=bad),self.assertRaises(ValueError):
                 host.check_id(bad)
         self.assertEqual(host.unit(ID),'vps-panel-terminal-'+ID+'.service')
+    def test_retire_missing_vetoes_delayed_start_without_creating_task(self):
+        with patch.object(host, 'no_loaded_unit', return_value=True):
+            self.assertEqual(host.retire_missing(ID), {'retired':True})
+            self.assertEqual(host.retire_missing(ID), {'retired':True})
+        with patch.object(host.subprocess, 'run') as run:
+            with self.assertRaisesRegex(ValueError, 'retired'):
+                host.start(ID, FP)
+            run.assert_not_called()
+        self.assertEqual(list(self.root.glob('job-*.json')), [])
+        self.assertEqual(list(self.root.glob('script-*.sh')), [])
+
+    def test_retire_refuses_unverified_or_active_unit_and_orphaned_script(self):
+        for status, stdout in ((1,''),(0,host.unit(ID))):
+            with patch.object(host.subprocess,'run',return_value=MagicMock(returncode=status,stdout=stdout)):
+                self.assertEqual(host.retire_missing(ID), {'retired':False})
+        (self.root/('script-'+ID+'.sh')).touch()
+        with patch.object(host, 'no_loaded_unit', return_value=True):
+            self.assertEqual(host.retire_missing(ID), {'retired':False})
+        self.assertFalse((self.root/'retired-ids.json').exists())
+
+    def test_retire_refuses_while_another_task_runs(self):
+        other='b'*32
+        host.save({'id':other,'fingerprint':'a'*16,'state':'running','startedAt':host.now(),
+                   'finishedAt':None,'exitCode':None,'truncated':False})
+        with patch.object(host, 'systemd_state', side_effect=lambda id: ('active' if id==other else 'not-found','unknown')):
+            self.assertEqual(host.retire_missing(ID), {'retired':False})
+
     def test_start_persists_private_script_without_shell_data_in_unit_args(self):
         import hashlib
         command=b'printf ready\n'

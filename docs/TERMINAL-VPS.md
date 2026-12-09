@@ -84,3 +84,19 @@ O modo `PANEL_TERMINAL_PERSISTENT` continua **desligado por padrão**. Sua ativa
 O Terminal reserva um ID aleatório antes do POST e mantém apenas até 12 IDs no armazenamento local; scripts, saída e credenciais não são persistidos pelo navegador. A API aceita o ID da solicitação e reutiliza a tarefa existente com a mesma impressão digital enquanto retida. Após falha de comunicação, o navegador consulta somente o ID, sem repetir POST. Um 404 não prova que o comando nunca executou: o registro pode ter expirado. O modo em memória não resiste a reinício da API; o modo persistente exige o auxiliar atualizado e habilitado no host. O modelo atual de autenticação possui uma única conta administrativa compartilhada, não contas individuais.
 
 O índice de expiração guarda somente IDs e horário de remoção (máximo 12 por até uma hora adicional, sem saída ou script). Quando o índice não permite comprovar a expiração, o estado é não localizado; a liberação manual exige confirmação de verificação externa e não reenvia comandos. O navegador guarda também o último estado e horário confirmados, sem logs. A deduplicação não é garantida além dos limites de retenção, nem após reinício no modo exclusivamente em memória.
+
+### Envio interrompido por 502
+
+Se a API voltar mas não localizar o ID de um envio interrompido, use **Verificar
+e liberar novo comando**. O supervisor persistente consulta seus registros e o
+systemd no host. Se houver tarefa ativa, resposta incerta ou artefato órfão, o
+bloqueio permanece. Se não localizar o ID nem a unidade correspondente, registra
+um veto temporário para o ID antigo sob o mesmo bloqueio usado na admissão, para
+rejeitar uma entrega tardia. Não se recupera a saída nem se reenvia o comando.
+O próximo comando exige confirmação e recebe um novo ID.
+
+A recuperação requer a versão do supervisor que aceita a operação `retire`.
+Publique a interface e a API e atualize separadamente o auxiliar da VPS pelo
+instalador verificado. A interface não libera a execução se o auxiliar antigo
+não reconhecer a operação. Não apague o histórico, os recibos nem o índice de
+vetos durante a atualização.

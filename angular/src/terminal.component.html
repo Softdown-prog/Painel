@@ -60,12 +60,14 @@
   @if(!viewedId()&&missing()&&!uncertain()&&lastConfirmed()==='completed'){
     <p role="status">A tarefa anterior já tinha conclusão confirmada; a saída não está disponível. Você pode preparar um novo comando.</p>
   }
+  @if(!viewedId()&&missingReleased()&&!uncertain()){
+    <p role="status">A VPS bloqueou o envio anterior. Você pode preparar um novo comando; nada foi reenviado.</p>
+  }
   @if(!viewedId()&&missing()&&uncertain()){
-    <p>Confira a execução diretamente no host por outro canal antes de liberar novos comandos.</p>
-    @if(!releasePending()){<button type="button" (click)="releasePending.set(true)">Conferi a VPS — encerrar acompanhamento</button>}
-    @else {<p>Confirme apenas se verificou o estado da execução no host. Esta ação não repete nem cancela comandos.</p>
-      <button type="button" (click)="releasePending.set(false)">Voltar</button>
-      <button type="button" (click)="releaseMissing()">Confirmar verificação externa</button>}
+    <p>A VPS precisa verificar o envio anterior antes de liberar outro. A verificação não repete nem cancela comandos.</p>
+    <button type="button" (click)="releaseMissing()" [disabled]="verifyingMissing()||busy()||checking()||serverRecovery()">
+      {{verifyingMissing()?'Verificando na VPS…':'Verificar e liberar novo comando'}}
+    </button>
   }
   <div class="presets" aria-label="Exemplos de comandos somente leitura">
     @for(example of snippets; track example){<button type="button" [disabled]="serverRecovery()||viewedId()||busy()||uncertain()||job()?.state==='running'" (click)="choose(example)">{{example}}</button>}
