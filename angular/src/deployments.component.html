@@ -3,7 +3,7 @@
     <div>
       <p class="live-eyebrow"><span class="live-led" [class.off]="!automatic()"></span> CENTRAL DE PUBLICAÇÕES</p>
       <h2>GitHub Actions e VPS</h2>
-      <p>Veja cada execução e compare o resultado do GitHub com a revisão realmente instalada.</p>
+      <p>Acompanhe as verificações, o envio de imagens e a revisão em execução na VPS.</p>
       <small>Consultado em {{formatDate(checkedAt())}} · atualização por consulta, a cada 30 segundos</small>
     </div>
     <div class="live-controls">
@@ -96,8 +96,29 @@
         <p class="installed"><span aria-hidden="true">●</span> Container em execução, revisão <code>{{group.installedRevision.slice(0,9)}}</code>. O acesso público é verificado separadamente.</p>
       }
       @if(group.issue){<p role="status" class="deploy-warning">{{group.issue}}</p>}
-      @if(!group.issue && !group.rows.length){<p class="deploy-loading">Nenhuma execução encontrada para esta branch.</p>}
       <div class="runs">
+        @for(check of group.checks;track check.source){
+          @let stage=checkStage(check);
+          <div class="run vps-check">
+            <div class="run-identity">
+              <span class="run-icon" [class.success]="stage.tone==='success'" [class.danger]="stage.tone==='danger'" [class.running]="stage.tone==='running'" [class.warning]="stage.tone==='warning'" aria-hidden="true">{{icon(stage)}}</span>
+              <div>
+                <strong>{{checkName(check)}} · {{stage.label}}</strong>
+                @if(check.sha || check.observedAt || check.url){
+                  <small>
+                    @if(check.sha){<code [attr.title]="check.sha">{{check.sha.slice(0,12)}}</code>}
+                    @if(check.observedAt){ · Recibo em {{formatDate(check.observedAt)}}}
+                    @if(check.url){ · <a [href]="check.url" target="_blank" rel="noopener noreferrer">{{check.source==='workspace'?'Ver recibo':'Ver commit'}}</a>}
+                  </small>
+                }
+              </div>
+            </div>
+          </div>
+        }
+        @for(target of group.imageTargetsWithoutRuns;track target){
+          <p class="image-unknown">{{target}} · Publicação e recebimento da imagem desconhecidos</p>
+        }
+        @if(!group.issue && !group.rows.length){<p class="deploy-loading">Nenhuma execução encontrada para esta branch.</p>}
         @for(run of group.rows; track run.key){
           <div class="run">
             <div class="run-top">
@@ -105,25 +126,36 @@
                 <span class="run-icon" [class.success]="run.ci.tone==='success'" [class.danger]="run.ci.tone==='danger'" [class.running]="run.ci.tone==='running'" [class.warning]="run.ci.tone==='warning'" aria-hidden="true">{{icon(run.ci)}}</span>
                 <div>
                   <strong>{{run.name}}</strong>
-                  <small><a [href]="run.url" target="_blank" rel="noopener noreferrer" [attr.aria-label]="'Ver execução '+run.runId+' no GitHub'">#{{run.runId}}</a> · {{run.shortSha}} · {{formatDate(run.createdAt)}}</small>
+                  <small><a [href]="run.url" target="_blank" rel="noopener noreferrer" [attr.aria-label]="'Ver execução '+run.runId+' no GitHub'">#{{run.runId}}</a> · <code [attr.title]="run.sha">{{run.shortSha}}</code> · {{formatDate(run.createdAt)}}</small>
+                  @if(run.imageTarget){<small>{{run.imageTarget}}</small>}
                 </div>
               </div>
               <button type="button" class="job-button" (click)="toggleJobs(run,group.name)" [attr.aria-expanded]="expanded()===run.key">
                 {{expanded()===run.key ? 'Ocultar etapas −' : 'Ver etapas +'}}
               </button>
             </div>
-            <div class="pipeline" aria-label="Status de execução e instalação">
+            <div class="pipeline" [class.image-pipeline]="run.transfer" aria-label="Status de execução e instalação">
               <div class="phase" [class.done]="run.ci.tone==='success'" [class.problem]="run.ci.tone==='danger'">
                 <span class="phase-dot" [class.success]="run.ci.tone==='success'" [class.danger]="run.ci.tone==='danger'" [class.running]="run.ci.tone==='running'" [class.warning]="run.ci.tone==='warning'" aria-hidden="true">{{icon(run.ci)}}</span>
                 <div><small>01 · GITHUB ACTIONS</small><strong>{{run.ci.label}}</strong></div>
               </div>
               <div class="phase" [class.done]="run.delivery.tone==='success'" [class.problem]="run.delivery.tone==='danger'">
                 <span class="phase-dot" [class.success]="run.delivery.tone==='success'" [class.danger]="run.delivery.tone==='danger'" [class.running]="run.delivery.tone==='running'" [class.warning]="run.delivery.tone==='warning'" aria-hidden="true">{{icon(run.delivery)}}</span>
-                <div><small>02 · PUBLICAÇÃO</small><strong>{{run.delivery.label}}</strong></div>
+                <div><small>{{run.transfer?'PUBLICAÇÃO NO GHCR':'02 · PUBLICAÇÃO'}}</small><strong>{{run.delivery.label}}</strong></div>
               </div>
+              @if(run.transfer;as transfer){
+                <div class="phase" [class.done]="transfer.tone==='success'">
+                  <span class="phase-dot" [class.success]="transfer.tone==='success'" aria-hidden="true">{{icon(transfer)}}</span>
+                  <div><small>IMAGEM NA VPS</small><strong>{{transfer.label}}</strong></div>
+                </div>
+              }
               <div class="phase" [class.done]="run.vps.tone==='success'" [class.problem]="run.vps.tone==='danger'">
                 <span class="phase-dot" [class.success]="run.vps.tone==='success'" [class.danger]="run.vps.tone==='danger'" [class.running]="run.vps.tone==='running'" [class.warning]="run.vps.tone==='warning'" aria-hidden="true">{{icon(run.vps)}}</span>
-                <div><small>03 · VPS / CONTAINER</small><strong>{{run.vps.label}}</strong></div>
+                <div>
+                  <small>{{run.transfer?'IMPLANTAÇÃO / CONTAINER':'03 · VPS / CONTAINER'}}</small>
+                  @if(run.deploymentVerified){<strong>Implantação verificada nesta execução</strong>}
+                  <strong>{{run.vps.label}}</strong>
+                </div>
               </div>
             </div>
             @if(expanded()===run.key){
@@ -136,7 +168,7 @@
                     <div class="job-header">
                       <span class="phase-dot" [class.success]="jobStage(job.status,job.conclusion).tone==='success'" [class.danger]="jobStage(job.status,job.conclusion).tone==='danger'" [class.running]="jobStage(job.status,job.conclusion).tone==='running'">{{icon(jobStage(job.status,job.conclusion))}}</span>
                       <strong>{{job.name}}</strong>
-                      <small>{{jobStage(job.status,job.conclusion).label}}</small>
+                      <small>{{executor(job.executor)}} · {{jobStage(job.status,job.conclusion).label}}</small>
                     </div>
                     <ol class="job-steps">
                       @for(step of job.steps;track step.number){
@@ -154,5 +186,5 @@
       </div>
     </article>
   }
-  <p class="deploy-note">O Painel consulta o GitHub periodicamente; não é uma conexão instantânea por WebSocket. Os detalhes dos jobs vêm do GitHub Actions. O estado da VPS exige uma leitura do container com SHA correspondente; outros serviços ou provedores precisam de integração própria. <a href="/#projects">Gerenciar projetos GitHub</a>.</p>
+  <p class="deploy-note">O Painel consulta o GitHub periodicamente. O estado do container atual depende de uma leitura da VPS com o mesmo SHA. <a href="/#projects">Gerenciar projetos GitHub</a>.</p>
 </section>

@@ -1,0 +1,12 @@
+# Optional read-only projection published by the existing A7 CI service.
+services:
+  api:
+    environment:
+      PANEL_A7_CI_STATUS_FILE: /run/a7-ci-panel/status.json
+    volumes:
+      - type: bind
+        source: /var/lib/a7-ci-panel
+        target: /run/a7-ci-panel
+        read_only: true
+        bind:
+          create_host_path: false
