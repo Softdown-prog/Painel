@@ -13,7 +13,7 @@ host = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(host)
 host.ROOT = Path(directory)
 host.systemd_state = lambda _id: ('active', 'success')
-command = b'printf "recibo-ok\nFAKE_SECRET_DO_NOT_PERSIST\n"; printf x >> contador'
+command = br'printf "recibo-ok\nFAKE_SECRET_DO_NOT_PERSIST\n"; printf x >> contador'
 if action == 'start':
     fingerprint = hashlib.sha256(command).hexdigest()[:16]
     with patch.object(sys, 'stdin', TextIOWrapper(BytesIO(command))), patch.object(host.subprocess, 'run', return_value=MagicMock(returncode=0)):

@@ -35,7 +35,9 @@
         <button type="button" (click)="closeHistory()">Voltar ao acompanhamento atual</button>
       </div>
       @if(historyLoading()){<p role="status">Consultando tarefa do histórico…</p>}
-      @if(historyError()){<p role="alert" class="error">{{historyError()}}</p>}
+      @if(historyError()){<p role="alert" class="error">{{historyError()}}</p>
+        @if(!viewedJob()&&historyLastReceipt();as last){<p>Último estado confirmado: {{stateLabel(last.state)}} · {{last.confirmedAt}}. O estado atual não foi confirmado.</p>}
+      }
       @if(viewedJob();as item){
         <p>{{item.stateConfirmed===false?'Último estado confirmado: ':''}}{{stateLabel(item.state)}} · {{item.startedAt}} · Código {{item.exitCode??'não informado'}}</p>
         @if(item.receipt;as receipt){

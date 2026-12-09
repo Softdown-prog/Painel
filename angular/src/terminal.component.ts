@@ -36,6 +36,7 @@ export class TerminalComponent implements OnInit,OnDestroy {
   readonly viewedJob=signal<TerminalJob|null>(null);
   readonly historyLoading=signal(false);
   readonly historyError=signal('');
+  readonly historyLastReceipt=signal<TerminalReceipt|null>(null);
   readonly historyCopy=signal<'idle'|'copied'|'failed'>('idle');
   private historyEpoch=0;
   private historyAbort:AbortController|null=null;
@@ -95,6 +96,7 @@ export class TerminalComponent implements OnInit,OnDestroy {
     if(!target.value||target.value===this.trackedId()){this.closeHistory();return;}
     if(!ID.test(target.value)||!this.history().includes(target.value))return;
     this.cancel();this.stopPending.set(false);this.releasePending.set(false);
+    this.historyLastReceipt.set(null);
     this.viewedId.set(target.value);
     await this.refreshHistory();
   }
@@ -102,7 +104,7 @@ export class TerminalComponent implements OnInit,OnDestroy {
     this.historyEpoch++;
     this.historyAbort?.abort();this.historyAbort=null;
     this.viewedId.set(null);this.viewedJob.set(null);this.historyLoading.set(false);
-    this.historyError.set('');this.historyCopy.set('idle');
+    this.historyError.set('');this.historyCopy.set('idle');this.historyLastReceipt.set(null);
   }
   async resumeLastTask():Promise<void>{
     this.closeHistory();await this.refresh();
@@ -124,13 +126,16 @@ export class TerminalComponent implements OnInit,OnDestroy {
       if(response.job.id!==id)throw Error('Identificador divergente.');
       // Only this read-only view changes. Never call remember, applyJob or saveConfirmation here.
       this.viewedJob.set(response.job);
+      this.historyLastReceipt.set(response.job.receipt??null);
       if(response.job.stateConfirmed===false)this.historyError.set('Estado atual não confirmado pelo supervisor. Consulte o último recibo confirmado.');
     }catch(error){
       if(this.destroyed||epoch!==this.historyEpoch)return;
       if(error instanceof TerminalHttpError&&error.status===404)
         this.historyError.set('Tarefa do histórico não localizada (HTTP 404). A retenção não foi confirmada.');
-      else if(error instanceof TerminalHttpError&&error.status===410)
+      else if(error instanceof TerminalHttpError&&error.status===410){
+        this.historyLastReceipt.set(null);
         this.historyError.set('Tarefa do histórico expirada (HTTP 410). A retenção terminou.');
+      }
       else this.historyError.set('Falha de conexão ao consultar o histórico'+this.connectionDetail(error)+'. Tente consultar novamente.');
     }finally{
       if(epoch===this.historyEpoch){this.historyLoading.set(false);this.historyAbort=null;}

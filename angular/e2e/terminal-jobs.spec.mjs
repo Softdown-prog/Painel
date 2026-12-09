@@ -429,6 +429,16 @@ test('recibo real no disco do supervisor recupera saída após 502 e fechamento 
   expect(stored.receipt.state).toBe('completed');expect(stored.receipt.output).toBe('recibo-ok');
   expect(stored.receipt.outputOmitted).toBe(true);expect(JSON.stringify(stored)).not.toContain('FAKE_SECRET_DO_NOT_PERSIST');
   expect(await readFile(join(directory,'contador'),'utf8')).toBe('x');expect(posts).toBe(1);
+  // The same persisted receipt is accessible from historical read-only mode.
+  const pending='e'.repeat(32);
+  await reopened.evaluate(({pending,id})=>localStorage.setItem('panel.terminal.ids.v1',JSON.stringify([pending,id])),{pending,id:idSent});
+  await reopened.reload();
+  await expect(reopened.getByRole('region',{name:'Bloqueio de novas execuções'})).toContainText(pending);
+  await reopened.locator('#terminalHistory').selectOption(idSent);
+  const historical=reopened.getByRole('region',{name:'Consulta de histórico do Terminal'});
+  await expect(historical.locator('pre')).toHaveText('recibo-ok');
+  await expect(historical).not.toContainText('FAKE_SECRET_DO_NOT_PERSIST');
+  expect(posts).toBe(1);
   authenticated=false;await reopened.reload();
   await expect(reopened.locator('#login-password')).toBeVisible();
   await expect(reopened.locator('panel-vps-terminal')).toHaveCount(0);
