@@ -29,10 +29,14 @@ test('Angular terminal uses authenticated background SSH job endpoints and confi
  assert.match(html,/\(click\)="execute\(\)"/);
  assert.match(code,/credentials:'same-origin'/);
  assert.doesNotMatch(code,/sessionStorage|x-panel-edge-key/);
- // Only the allowlisted ID history and last confirmed state/time may be persisted.
+ // Persist only history IDs, confirmed state/time, and one detached ID.
  const writes=code.split('\n').filter(line=>line.includes('localStorage.setItem('));
- assert.ok(writes.length>=2);
- assert.ok(writes.every(line=>/localStorage\.setItem\((HISTORY_KEY|TerminalComponent\.META_KEY),JSON\.stringify\((ids|bounded|this\.readHistory\(\))\)\)/.test(line)));
+ const detachedWrite='localStorage.setItem(DETACHED_KEY,id);';
+ assert.ok(writes.length>=3);
+ assert.equal(writes.filter(line=>line.trim()===detachedWrite).length,1);
+ assert.ok(writes.filter(line=>line.trim()!==detachedWrite).every(line=>/localStorage\.setItem\((HISTORY_KEY|TerminalComponent\.META_KEY),JSON\.stringify\((ids|bounded|this\.readHistory\(\))\)\)/.test(line)));
+ const detachMethod=code.slice(code.indexOf('async detachMissing'),code.indexOf('async releaseMissing'));
+ assert.match(detachMethod,/!ID\.test\(id\)[\s\S]*localStorage\.setItem\(DETACHED_KEY,id\)/);
  assert.match(code,/all\[job\.id\]=\{state:job\.state,at\}/);
 });
 test('Revisions restrict cleanup to known API with explicit typing confirmation',()=>{

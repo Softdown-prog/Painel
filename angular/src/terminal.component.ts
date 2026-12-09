@@ -77,7 +77,7 @@ export class TerminalComponent implements OnInit,OnDestroy {
   }
   async detachMissing():Promise<void>{
     const id=this.trackedId();
-    if(!id||!this.offerNewCommand()||!this.canReconcile())return;
+    if(!id||!ID.test(id)||!this.offerNewCommand()||!this.canReconcile())return;
     this.verifyingMissing.set(true);
     const epoch=++this.jobEpoch;
     try{
