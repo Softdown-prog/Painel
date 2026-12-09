@@ -91,8 +91,8 @@ export class PersistentTerminalJobManager {
   const result=await this.request('status',id);
   return this.parse(result);
  }
- async start(command:string):Promise<HostJob|null>{
-  const id=randomBytes(16).toString('hex');
+ async start(command:string,id=randomBytes(16).toString('hex')):Promise<HostJob|null>{
+  if(!JOB_ID.test(id))throw Error('Identificador inválido.');
   const result=await this.request('start',id,command);
   if(result['busy']===true)return null;
   const job=this.parse(result);

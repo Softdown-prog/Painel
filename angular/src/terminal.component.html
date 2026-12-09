@@ -8,6 +8,11 @@
     @else if(status()?.enabled && status()?.configured){<span class="good">●</span> Terminal SSH habilitado e configurado}
     @else {<span class="warn">●</span> Terminal SSH indisponível na configuração do servidor}
   </p>
+  @if(history().length){<label for="terminalHistory">Execuções recentes (identificadores)</label>
+    <select id="terminalHistory" [value]="trackedId()??''" (change)="selectHistory($event)" [disabled]="busy()||stopping()||uncertain()||job()?.state==='running'">
+      @for(id of history();track id){<option [value]="id">{{id}}</option>}
+    </select>}
+  @if(trackedId()&&!job()){<p>Identificador: <code>{{trackedId()}}</code></p>}
   <div class="presets" aria-label="Exemplos de comandos somente leitura">
     @for(example of snippets; track example){<button type="button" [disabled]="busy()||uncertain()||job()?.state==='running'" (click)="choose(example)">{{example}}</button>}
   </div>
@@ -32,19 +37,20 @@
   @if(job();as current){
     <section class="job-status" aria-label="Acompanhamento da tarefa SSH">
       <div class="result-bar"><strong>
-        @switch(current.state){
+        @if(uncertain()){<span class="warn">● {{missing()?'Tarefa não localizada':'Estado não confirmado'}}</span>}
+        @else {@switch(current.state){
           @case('running'){<span class="good">● Em execução</span>}
           @case('completed'){<span class="good">● Concluída</span>}
           @case('cancelled'){<span class="warn">● Cancelamento solicitado</span>}
           @case('timed_out'){<span class="warn">● Limite de segurança (30 minutos)</span>}
           @default{<span class="warn">● Finalizada com falha</span>}
-        }
+        }}
       </strong><small>{{current.startedAt}}</small></div>
       <p>Identificador: <code>{{current.id}}</code>. A execução continua enquanto você navega por outras telas; a saída é atualizada automaticamente.</p>
       @if(current.state==='running'){
         <div class="actions">
           <button type="button" (click)="pollJob()" [disabled]="busy()">Atualizar saída</button>
-          <button type="button" class="danger" (click)="requestStop()" [disabled]="stopping()||stopPending()">Solicitar interrupção</button>
+          <button type="button" class="danger" (click)="requestStop()" [disabled]="stopping()||stopPending()||uncertain()">Solicitar interrupção</button>
         </div>
         @if(stopPending()){
           <div class="confirmation" role="group" aria-label="Confirmar interrupção da tarefa">
@@ -58,7 +64,7 @@
       @if(current.error){<p role="alert" class="error">{{current.error}}</p>}
     </section>
   }
-  @if(job()?.state==='running'){<section class="result" aria-label="Saída parcial do terminal"><strong>Saída em tempo real</strong>
+  @if(job()?.state==='running'){<section class="result" aria-label="Saída parcial do terminal"><strong>{{uncertain()?'Última saída confirmada':'Saída em tempo real'}}</strong>
     @if(job()?.truncated){<p class="warning">Exibindo os últimos 64 mil caracteres. As linhas mais antigas foram omitidas; a tarefa continua.</p>}
     <pre tabindex="0">{{output()||'(aguardando saída)'}}</pre>
     <div class="copy-output-row">

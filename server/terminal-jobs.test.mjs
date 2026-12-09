@@ -116,3 +116,17 @@ test('routes require opt-in and reject unknown methods and missing jobs',async()
   send:()=>{},body:async()=>({}),enabled:true,configured:true,manager
  }),false);
 });
+
+ test('stable request identity deduplicates after lost HTTP response',async()=>{
+ let executions=0;const pending=defer();
+ const manager=new TerminalJobManager(async()=>{executions++;return pending.promise;});
+ const call=fakeClient(manager),requestId='e'.repeat(32),payload={command:'printf teste',requestId};
+ const first=await call('/terminal/ssh/jobs','POST',payload);
+ const second=await call('/terminal/ssh/jobs','POST',payload);
+ assert.equal(first.data.job.id,requestId);assert.equal(second.data.job.id,requestId);
+ await tick();assert.equal(executions,1);
+ assert.equal((await call('/terminal/ssh/jobs','POST',{...payload,command:'different'})).status,503);
+ pending.resolve(0);await tick();
+ assert.equal((await call('/terminal/ssh/jobs/'+requestId)).data.job.state,'completed');
+ assert.equal(executions,1);
+ });

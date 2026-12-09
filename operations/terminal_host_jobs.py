@@ -206,10 +206,13 @@ def start(job_id, fingerprint):
         raise ValueError('Invalid command fingerprint')
     # Shared across API replicas and restarts; do not accept two simultaneous jobs.
     existing=prune(strict=True)
+    previous=read_meta(job_id)
+    if previous:
+        if previous['fingerprint']!=fingerprint:
+            raise ValueError('Job identity already used')
+        return {'job':public(previous)}
     if any(entry['state']=='running' for entry in existing):
         return {'busy':True}
-    if read_meta(job_id):
-        raise ValueError('Job already exists')
     script=sys.stdin.buffer.read(MAX_COMMAND+1)
     if not 0<len(script)<=MAX_COMMAND or not script.strip() or b'\x00' in script:
         raise ValueError('Invalid script length or content')
@@ -326,8 +329,10 @@ def main():
             entries=prune()
             answer={'job':public(entries[0]) if entries else None}
         elif action=='status' and len(sys.argv)==3:
-            entry=read_meta(check_id(sys.argv[2]))
-            answer={'job':public(reconcile(entry)) if entry else None}
+            job_id=check_id(sys.argv[2])
+            entries=prune()
+            entry=next((item for item in entries if item['id']==job_id),None)
+            answer={'job':public(entry)}
         elif action=='cancel' and len(sys.argv)==3:
             answer=cancel(check_id(sys.argv[2]))
         elif action=='prune' and len(sys.argv)==2:

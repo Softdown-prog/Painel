@@ -11,6 +11,7 @@ const makeJob=(state='running',output='')=>({
 async function fixture(page,{onCurrent,onCancel,initialOutput=''}={}){
  const requests=[];
  let started=false;
+ let activeId=id;
  await page.route('**/api/**',async route=>{
   const req=route.request();
   const path=new URL(req.url()).pathname.slice('/api'.length);
@@ -21,14 +22,16 @@ async function fixture(page,{onCurrent,onCancel,initialOutput=''}={}){
    body={authenticated:true,setupRequired:false};
   }else if(path==='/terminal/ssh/status'&&method==='GET'){
    body={enabled:true,configured:true};
-  }else if(path==='/terminal/ssh/jobs/current'&&method==='GET'){
+  }else if((path==='/terminal/ssh/jobs/current'||path==='/terminal/ssh/jobs/'+activeId)&&method==='GET'){
    body=started?(await onCurrent?.())??{job:null}:{job:null};
+   if(body.job)body={job:{...body.job,id:activeId}};
   }else if(path==='/terminal/ssh/jobs'&&method==='POST'){
-   started=true;
-   body={job:makeJob('running',initialOutput)};
+   started=true;activeId=req.postDataJSON().requestId;
+   body={job:{...makeJob('running',initialOutput),id:activeId}};
    status=202;
-  }else if(path==='/terminal/ssh/jobs/'+id+'/cancel'&&method==='POST'){
+  }else if(path==='/terminal/ssh/jobs/'+activeId+'/cancel'&&method==='POST'){
    body=onCancel?await onCancel():{job:makeJob('cancelled','interrompida')};
+   body={job:{...body.job,id:activeId}};
   }else{
    status=503;
    body={error:'Mock não configurado: '+method+' '+path};
@@ -82,8 +85,8 @@ test('Terminal conserva tarefa incerta e bloqueia segunda execução quando API 
  });
  await startJob(page);
  await expect.poll(()=>pollCount,{timeout:7000}).toBeGreaterThan(0);
- await expect(page.getByRole('alert')).toContainText('A API perdeu o acompanhamento');
- await expect(page.getByRole('region',{name:'Acompanhamento da tarefa SSH'})).toContainText('Em execução');
+ await expect(page.getByRole('alert')).toContainText('Tarefa não localizada');
+ await expect(page.getByRole('region',{name:'Acompanhamento da tarefa SSH'})).toContainText('Tarefa não localizada');
  await expect(page.getByRole('button',{name:'Preparar execução'})).toBeDisabled();
  await expect(page.locator('#sshCommand')).toBeDisabled();
  expect(state.requests.filter(r=>r.method==='POST'&&r.path==='/terminal/ssh/jobs')).toHaveLength(1);
@@ -98,7 +101,7 @@ test('Terminal recupera atualização confirmada depois de consulta incerta',asy
   }
  });
  await startJob(page);
- await expect(page.getByRole('alert')).toContainText('A API perdeu o acompanhamento',{timeout:7000});
+ await expect(page.getByRole('alert')).toContainText('Tarefa não localizada',{timeout:7000});
  await page.getByRole('button',{name:'Atualizar saída'}).click();
  await expect(page.getByRole('region',{name:'Resultado do terminal'})).toContainText('operação concluída');
  await expect(page.getByRole('alert')).toHaveCount(0);
@@ -158,4 +161,35 @@ test('Não oferece cópia de texto fictício enquanto saída está vazia',async(
  const running=page.getByRole('region',{name:'Saída parcial do terminal'});
  await expect(running.locator('pre')).toContainText('aguardando saída');
  await expect(running.getByRole('button',{name:'Copiar saída'})).toBeDisabled();
+});
+
+
+test('502 após POST, recarga e recuperação pelo mesmo ID sem reenviar',async({page})=>{
+ let idSent,posts=0,offline=true;
+ await page.route('**/api/**',async route=>{
+  const req=route.request(),path=new URL(req.url()).pathname.slice(4);
+  let status=200,body;
+  if(path==='/session')body={authenticated:true,setupRequired:false};
+  else if(path==='/terminal/ssh/status')body={enabled:true,configured:true};
+  else if(path==='/terminal/ssh/jobs/current')body={job:null};
+  else if(path==='/terminal/ssh/jobs'&&req.method()==='POST'){
+   posts++;idSent=req.postDataJSON().requestId;status=502;body={error:'gateway'};
+  }else if(path==='/terminal/ssh/jobs/'+idSent){
+   if(offline){status=502;body={error:'gateway'};}
+   else body={job:{...makeJob('completed','saída recuperada'),id:idSent}};
+  }else{status=404;body={error:'missing'};}
+  await route.fulfill({status,contentType:'application/json',body:JSON.stringify(body)});
+ });
+ await page.goto('/angular/#terminal');
+ await expect(page.getByText('Terminal SSH habilitado e configurado')).toBeVisible();
+ await page.locator('#sshCommand').fill('printf teste');
+ await page.getByRole('button',{name:'Preparar execução'}).click();
+ await page.getByRole('button',{name:'Confirmar execução'}).click();
+ await expect(page.getByRole('alert')).toContainText('Sem conexão com o Painel');
+ await page.reload();
+ await expect(page.getByText(idSent,{exact:true}).first()).toBeVisible();
+ offline=false;
+ await expect(page.getByRole('region',{name:'Resultado do terminal'})).toContainText('saída recuperada',{timeout:10000});
+ expect(posts).toBe(1);
+ expect(await page.evaluate(()=>localStorage.getItem('panel.terminal.ids.v1'))).toBe(JSON.stringify([idSent]));
 });

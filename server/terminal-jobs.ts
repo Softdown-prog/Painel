@@ -26,10 +26,11 @@ type Deps={
  enabled?:boolean;configured?:boolean;manager?:TerminalJobManager|PersistentTerminalJobManager;
 };
 
-export function validJobCommand(data:unknown):data is {command:string}{
+export function validJobCommand(data:unknown):data is {command:string;requestId?:string}{
  if(!data||typeof data!=='object'||Array.isArray(data))return false;
  const value=data as Record<string,unknown>;
- return Object.keys(value).length===1&&typeof value['command']==='string'&&
+ return Object.keys(value).every(key=>key==='command'||key==='requestId')&&
+  (value['requestId']===undefined||(typeof value['requestId']==='string'&&ID.test(value['requestId'])))&&typeof value['command']==='string'&&
   value['command'].trim().length>0&&Buffer.byteLength(value['command'],'utf8')<=MAX_COMMAND_BYTES&&
   !/[\u0000-\u0008\u000b\u000c\u000e-\u001f\u007f]/.test(value['command']);
 }
@@ -117,10 +118,15 @@ export class TerminalJobManager {
   const job=ID.test(id)?this.jobs.get(id):undefined;
   return job?this.snapshot(job):null;
  }
- start(command:string):Result|null{
+ start(command:string,id=randomBytes(16).toString('hex')):Result|null{
   this.prune();
+  if(!ID.test(id))throw Error('Identificador inválido.');
+  const existing=this.jobs.get(id);
+  if(existing){
+   if(existing.fingerprint!==createHash('sha256').update(command).digest('hex').slice(0,16))throw Error('Identificador já utilizado.');
+   return this.snapshot(existing);
+  }
   if(this.activeId!==null)return null;
-  const id=randomBytes(16).toString('hex');
   const controller=new AbortController();
   const job:Job={id,controller,state:'running',startedAt:new Date().toISOString(),
    finishedAt:null,exitCode:null,output:'',truncated:false,durationMs:0,error:null,
@@ -193,7 +199,7 @@ export async function handleSshTerminalJobRoute(req:IncomingMessage,res:ServerRe
    deps.send(res,400,{error:'Comando inválido (máximo de 4 MB).'});return true;
   }
   let job;
-  try{job=await jobs.start(input.command);}catch{respondFailure();return true;}
+  try{job=await jobs.start(input.command,input.requestId);}catch{respondFailure();return true;}
   if(!job){deps.send(res,429,{error:'Já existe uma tarefa SSH em execução. Consulte o andamento antes de iniciar outra.'});return true;}
   deps.send(res,202,{job});return true;
  }
