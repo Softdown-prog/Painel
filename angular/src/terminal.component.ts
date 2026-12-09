@@ -27,7 +27,7 @@ export class TerminalComponent implements OnInit,OnDestroy {
   private polling:ReturnType<typeof setInterval>|null=null;
   private jobEpoch=0;
   private pollInFlightEpoch:number|null=null;
-  readonly uncertain=signal(false);
+  readonly uncertain=signal(true);
   readonly trackedId=signal<string|null>(null);
   readonly history=signal<string[]>([]);
   readonly confirmedAt=signal<string|null>(null);
@@ -122,13 +122,13 @@ export class TerminalComponent implements OnInit,OnDestroy {
   }
   async refresh():Promise<void>{
     if(this.checking()||this.busy())return;
-    this.checking.set(true);this.error.set('');
+    this.checking.set(true);
     try{
       const status=await this.api<SshStatus>('/terminal/ssh/status');
       if(typeof status.enabled!=='boolean'||typeof status.configured!=='boolean')throw Error('Estado SSH inválido.');
       if(this.destroyed)return;
       this.status.set(status);
-      if(!status.enabled||!status.configured)this.cancel();
+      if(!status.enabled||!status.configured){this.cancel();this.uncertain.set(true);}
       else await this.pollJob();
     }catch{if(!this.destroyed){this.status.set(null);this.cancel();this.communicationLost();}}
     finally{this.checking.set(false);}
@@ -253,7 +253,7 @@ export class TerminalComponent implements OnInit,OnDestroy {
     finally{this.stopping.set(false);}
   }
   clear():void {
-    if(this.job()?.state==='running')return;
+    if(this.job()?.state==='running'||this.uncertain())return;
     this.result.set(null);this.output.set('');this.error.set('');
     this.copyFeedback.set('idle');
   }

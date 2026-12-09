@@ -81,7 +81,7 @@ export class TerminalJobManager {
  private activeId:string|null=null;
  private readonly expiredIds=new Map<string,number>();
  private expire(id:string):void{this.jobs.delete(id);this.expiredIds.set(id,Date.now());}
- expired(id:string):boolean{this.prune();return this.expiredIds.has(id);}
+ lookup(id:string):{job:Result|null;expired:boolean}{const job=this.get(id);return {job,expired:!job&&this.expiredIds.has(id)};}
  private readonly run:Runner;
  private readonly maxRuntimeMs:number;
  constructor(run:Runner=streamSsh,maxRuntimeMs=MAX_RUNTIME_MS){
@@ -173,6 +173,7 @@ export class TerminalJobManager {
   return this.snapshot(job);
  }
  cancel(id:string):Result|null{
+  this.prune();
   const job=ID.test(id)?this.jobs.get(id):undefined;
   if(!job)return null;
   if(job.state==='running'&&!job.cancelled){
@@ -215,8 +216,7 @@ export async function handleSshTerminalJobRoute(req:IncomingMessage,res:ServerRe
   if(!id){deps.send(res,404,{error:'Tarefa não encontrada.'});return true;}
   if(!match[2]&&req.method==='GET'){
    try{
-    const job=await jobs.get(id);
-    const expired=!job&&await jobs.expired(id);
+    const {job,expired}=await jobs.lookup(id);
     deps.send(res,job?200:expired?410:404,job?{job}:{error:expired?'Tarefa expirada.':'Tarefa não encontrada.'});
    }catch{respondFailure();}
    return true;

@@ -91,10 +91,12 @@ export class PersistentTerminalJobManager {
   const result=await this.request('status',id);
   return this.parse(result);
  }
- async expired(id:string):Promise<boolean>{
-  if(!JOB_ID.test(id))return false;
+ async lookup(id:string):Promise<{job:HostJob|null;expired:boolean}>{
+  if(!JOB_ID.test(id))return {job:null,expired:false};
   const result=await this.request('status',id);
-  return result['expired']===true;
+  const job=this.parse(result);
+  if(job&&job.id!==id)throw Error('Identificador de tarefa inconsistente.');
+  return {job,expired:!job&&result['expired']===true};
  }
  async start(command:string,id=randomBytes(16).toString('hex')):Promise<HostJob|null>{
   if(!JOB_ID.test(id))throw Error('Identificador inválido.');

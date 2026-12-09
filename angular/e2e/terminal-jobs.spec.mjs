@@ -187,9 +187,48 @@ test('502 após POST, recarga e recuperação pelo mesmo ID sem reenviar',async(
  await page.getByRole('button',{name:'Confirmar execução'}).click();
  await expect(page.getByRole('alert')).toContainText('Sem conexão com o Painel');
  await page.reload();
- await expect(page.getByText(idSent,{exact:true}).first()).toBeVisible();
+ await expect(page.locator('code').filter({hasText:idSent})).toBeVisible();
  offline=false;
  await expect(page.getByRole('region',{name:'Resultado do terminal'})).toContainText('saída recuperada',{timeout:10000});
  expect(posts).toBe(1);
  expect(await page.evaluate(()=>localStorage.getItem('panel.terminal.ids.v1'))).toBe(JSON.stringify([idSent]));
+});
+
+
+test('recupera após fechar a aba, autenticar novamente e receber 410',async({context,page})=>{
+ let authenticated=true,idSent,posts=0,state='running',offline=false,expired=false;
+ await context.route('**/api/**',async route=>{
+  const req=route.request(),path=new URL(req.url()).pathname.slice(4),method=req.method();
+  let status=200,body;
+  if(path==='/session')body={authenticated,setupRequired:false};
+  else if(path==='/login'&&method==='POST'){authenticated=true;body={ok:true};}
+  else if(!authenticated){status=401;body={error:'Sessão necessária'};}
+  else if(path==='/terminal/ssh/status')body={enabled:true,configured:true};
+  else if(path==='/terminal/ssh/jobs/current')body={job:null};
+  else if(path==='/terminal/ssh/jobs'&&method==='POST'){
+   posts++;idSent=req.postDataJSON().requestId;status=202;body={job:{...makeJob('running','parcial'),id:idSent}};
+  }else if(path==='/terminal/ssh/jobs/'+idSent){
+   if(offline){status=502;body={error:'gateway'};}
+   else if(expired){status=410;body={error:'Tarefa expirada.'};}
+   else body={job:{...makeJob(state,state==='running'?'parcial':'saída final'),id:idSent}};
+  }else{status=404;body={error:'missing'};}
+  await route.fulfill({status,contentType:'application/json',body:JSON.stringify(body)});
+ });
+ await startJob(page);
+ offline=true;
+ await expect(page.getByRole('alert')).toContainText('Último estado confirmado: Em execução',{timeout:7000});
+ await expect(page.getByRole('region',{name:'Acompanhamento da tarefa SSH'})).toContainText('Estado não confirmado');
+ await page.close();authenticated=false;offline=false;state='completed';
+ const reopened=await context.newPage();await reopened.goto('/angular/#terminal');
+ await expect(reopened.locator('#login-password')).toBeVisible();
+ await expect(reopened.getByText('saída final')).toHaveCount(0);
+ await reopened.locator('#login-password').fill('senha-de-teste-sem-credenciais-reais');
+ await reopened.getByRole('button',{name:'Entrar',exact:true}).click();
+ await expect(reopened.getByRole('region',{name:'Resultado do terminal'})).toContainText('saída final');
+ await expect(reopened.getByRole('region',{name:'Acompanhamento da tarefa SSH'})).toContainText(idSent);
+ expect(posts).toBe(1);
+ expired=true;await reopened.reload();
+ await expect(reopened.getByRole('alert')).toContainText('Tarefa expirada');
+ await expect(reopened.getByText('saída final')).toHaveCount(0);
+ expect(posts).toBe(1);
 });
