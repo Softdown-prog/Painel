@@ -63,7 +63,14 @@
   @if(!viewedId()&&missingReleased()&&!uncertain()){
     <p role="status">A VPS bloqueou o envio anterior. Você pode preparar um novo comando; nada foi reenviado.</p>
   }
-  @if(!viewedId()&&missing()&&uncertain()){
+  @if(!viewedId()&&detached()&&!uncertain()){
+    <p role="status">A tarefa anterior ficou no histórico com estado desconhecido. Digite um comando novo; nada foi reenviado.</p>
+  }
+  @if(!viewedId()&&missing()&&uncertain()&&offerNewCommand()){
+    <p>Em modo temporário, a API só verifica as tarefas que conhece. Ela não consegue confirmar se o envio anterior acabou. Não repita o comando antigo.</p>
+    <button type="button" (click)="detachMissing()" [disabled]="verifyingMissing()||busy()||checking()||serverRecovery()">Encerrar acompanhamento e preparar um comando novo</button>
+  }
+  @if(!viewedId()&&missing()&&uncertain()&&!offerNewCommand()){
     <p>A VPS precisa verificar o envio anterior antes de liberar outro. A verificação não repete nem cancela comandos.</p>
     <button type="button" (click)="releaseMissing()" [disabled]="verifyingMissing()||busy()||checking()||serverRecovery()">
       {{verifyingMissing()?'Verificando na VPS…':'Verificar e liberar novo comando'}}
@@ -77,7 +84,7 @@
     <textarea id="sshCommand" [value]="command()" (input)="updateCommand($event)"
       rows="6" spellcheck="false" autocapitalize="off" autocomplete="off" placeholder="Digite seu comando. Scripts longos não ficam salvos no navegador."
       [disabled]="serverRecovery()||viewedId()||busy()||uncertain()||job()?.state==='running'" aria-describedby="sshWarning"></textarea>
-    <p id="sshWarning" class="warning">O comando pode modificar a VPS e outros projetos. Revise antes de executar. Não cole senhas nem tokens. A saída pode conter dados sensíveis. Tarefas são limitadas a 30 minutos. A recuperação após reinício da API exige o supervisor persistente no host; se não for possível confirmar o estado, novos comandos permanecem bloqueados.</p>
+    <p id="sshWarning" class="warning">O comando pode modificar a VPS e outros projetos. Revise antes de executar. Não cole senhas nem tokens. A saída pode conter dados sensíveis. Tarefas são limitadas a 30 minutos. A recuperação após reinício da API exige o supervisor persistente. No modo temporário, encerrar o acompanhamento não confirma o resultado anterior nem reenvia comandos.</p>
     <div class="actions"><button type="submit" [disabled]="serverRecovery()||viewedId()||busy()||uncertain()||job()?.state==='running'||!command().trim()||!status()?.configured||!status()?.enabled">Preparar execução</button>
       <button type="button" (click)="clear()" [disabled]="serverRecovery()||viewedId()||busy()||uncertain()||job()?.state==='running'">Limpar resultado</button></div>
   </form>

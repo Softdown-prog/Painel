@@ -100,3 +100,14 @@ Publique a interface e a API e atualize separadamente o auxiliar da VPS pelo
 instalador verificado. A interface não libera a execução se o auxiliar antigo
 não reconhecer a operação. Não apague o histórico, os recibos nem o índice de
 vetos durante a atualização.
+
+### Compatibilidade enquanto o supervisor não estiver ativo
+
+Se a API responder que a liberação exige o supervisor persistente, o
+administrador pode **Encerrar acompanhamento e preparar um comando novo**.
+A interface consulta a tarefa atual antes de liberar e recusa se a API
+estiver indisponível ou indicar tarefa ativa ou não confirmada. Isso
+limpa o editor, não reenvia nada, não apaga o ID do histórico e não
+declara o resultado antigo conhecido. O próximo envio exige confirmação
+e ID novo. Não repita manualmente o comando antigo: o modo temporário
+não confirma processos que possam ter sobrevivido fora da API.

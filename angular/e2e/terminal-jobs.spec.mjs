@@ -595,3 +595,61 @@ test('after 502 and missing ID the host can release a fresh command, never resen
  expect(sent.map(s=>s.command)).toEqual(['printf antigo','printf novo']);
  expect(sent[1].requestId).not.toBe(sent[0].requestId);
 });
+
+test('mode without persistent supervisor can leave the missing job in history and start a fresh command',async({page})=>{
+ const old='6'.repeat(32), sent=[];
+ let current=null, currentError=false, conflict='conflito não reconhecido';
+ await page.addInitScript(id=>{
+  if(!localStorage.getItem('panel.terminal.ids.v1'))localStorage.setItem('panel.terminal.ids.v1',JSON.stringify([id]));
+ },old);
+ await page.route('**/api/**',async route=>{
+  const req=route.request(),path=new URL(req.url()).pathname.slice(4);
+  let status=200,body={};
+  if(path==='/session')body={authenticated:true,setupRequired:false};
+  else if(path==='/terminal/ssh/status')body={enabled:true,configured:true};
+  else if(path==='/terminal/ssh/jobs/current'){
+   if(currentError){status=502;body={error:'indisponível'};}
+   else body={job:current};
+  }else if(path==='/terminal/ssh/jobs/'+old+'/retire'&&req.method()==='POST'){
+   status=409;body={error:conflict};
+  }else if(path==='/terminal/ssh/jobs'&&req.method()==='POST'){
+   sent.push(req.postDataJSON());
+   current={...makeJob('completed','compat-ok'),id:sent.at(-1).requestId};body={job:current};
+  }else{status=404;body={error:'não localizada'};}
+  await route.fulfill({status,contentType:'application/json',body:JSON.stringify(body)});
+ });
+ await page.goto('/angular/#terminal');
+ const field=page.locator('#sshCommand');
+ const verify=page.getByRole('button',{name:'Verificar e liberar novo comando'});
+ const detach=page.getByRole('button',{name:'Encerrar acompanhamento e preparar um comando novo'});
+ await verify.click();
+ await expect(page.getByRole('alert')).toContainText('409');
+ await expect(detach).toHaveCount(0);
+ conflict='A verificação exige o supervisor persistente na VPS.';
+ await verify.click();
+ await expect(detach).toBeVisible();
+ await expect(field).toBeDisabled();
+ current={...makeJob('running',''),id:'8'.repeat(32)};
+ await detach.click();
+ await expect(page.getByRole('alert')).toContainText('Nenhum comando novo foi liberado');
+ await expect(field).toBeDisabled();
+ current=null;currentError=true;
+ await detach.click();
+ await expect(page.getByRole('alert')).toContainText('502');
+ await expect(field).toBeDisabled();
+ currentError=false;
+ await detach.click();
+ await expect(field).toBeEnabled();
+ await page.reload();
+ await expect(field).toBeEnabled();
+ await expect(field).toHaveValue('');
+ expect(sent).toEqual([]);
+ expect(await page.evaluate(()=>JSON.parse(localStorage.getItem('panel.terminal.ids.v1')))).toContain(old);
+ await field.fill('printf compat-ok');
+ await page.getByRole('button',{name:'Preparar execução'}).click();
+ expect(sent).toEqual([]);
+ await page.getByRole('button',{name:'Confirmar execução'}).click();
+ await expect(page.getByRole('region',{name:'Resultado do terminal'})).toContainText('compat-ok');
+ expect(sent).toHaveLength(1);
+ expect(sent[0].requestId).not.toBe(old);
+});

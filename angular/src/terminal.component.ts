@@ -2,8 +2,10 @@ import { Component, OnInit, OnDestroy, signal, output as angularOutput } from '@
 import {confirmedTerminalCommand,validTerminalCommand} from './terminal-command';
 
 const HISTORY_KEY='panel.terminal.ids.v1';
+const DETACHED_KEY='panel.terminal.detached.v1';
+const PERSISTENT_REQUIRED='A verificação exige o supervisor persistente na VPS.';
 const ID=/^[a-f0-9]{32}$/;
-class TerminalHttpError extends Error {constructor(readonly status:number){super('HTTP '+status);}}
+class TerminalHttpError extends Error {constructor(readonly status:number,readonly memoryOnly=false){super('HTTP '+status);}}
 
 type SshStatus={enabled:boolean;configured:boolean};
 type Execution={exitCode:number|null;output:string;truncated:boolean;timedOut:boolean};
@@ -67,10 +69,40 @@ export class TerminalComponent implements OnInit,OnDestroy {
       localStorage.setItem(TerminalComponent.META_KEY,JSON.stringify(bounded));
     }catch{/* Never discard a server-confirmed result due to optional metadata. */}
   }
+  readonly offerNewCommand=signal(false);
+  readonly detached=signal(false);
+  private canReconcile():boolean{
+    return !this.destroyed&&!this.serverRecovery()&&!this.viewedId()&&this.missing()&&this.uncertain()&&
+      !this.busy()&&!this.checking()&&!this.verifyingMissing()&&this.status()?.configured===true&&this.status()?.enabled===true;
+  }
+  async detachMissing():Promise<void>{
+    const id=this.trackedId();
+    if(!id||!this.offerNewCommand()||!this.canReconcile())return;
+    this.verifyingMissing.set(true);
+    const epoch=++this.jobEpoch;
+    try{
+      const {job:current}=await this.api<{job:TerminalJob|null}>('/terminal/ssh/jobs/current');
+      if(this.destroyed||epoch!==this.jobEpoch||this.trackedId()!==id)return;
+      if(current!==null){
+        this.validateJob(current);
+        if(current.state==='running'||current.stateConfirmed===false){
+          this.error.set('A API indica uma tarefa ativa ou não confirmada. Nenhum comando novo foi liberado.');return;
+        }
+      }
+      if(this.readHistory()[0]!==id){this.error.set('O acompanhamento mudou em outra aba. Atualize o Terminal.');return;}
+      localStorage.setItem(DETACHED_KEY,id);
+      this.trackedId.set(null);this.restoreConfirmation(null);this.job.set(null);
+      this.result.set(null);this.output.set('');this.command.set('');this.cancel();
+      this.missing.set(false);this.expired.set(false);this.uncertain.set(false);
+      this.offerNewCommand.set(false);this.detached.set(true);this.error.set('');
+    }catch(error){
+      if(!this.destroyed&&epoch===this.jobEpoch)this.communicationLost(error);
+    }finally{this.verifyingMissing.set(false);}
+  }
   async releaseMissing():Promise<void>{
     const id=this.trackedId();
-    if(!id||this.serverRecovery()||this.viewedId()||!this.missing()||!this.uncertain()||
-      this.busy()||this.checking()||this.verifyingMissing()||this.destroyed)return;
+    if(!id||!this.canReconcile())return;
+    this.offerNewCommand.set(false);
     this.verifyingMissing.set(true);
     const epoch=++this.jobEpoch; // Ignore observations started before host reconciliation.
     try{
@@ -84,7 +116,12 @@ export class TerminalComponent implements OnInit,OnDestroy {
       this.uncertain.set(false);this.error.set('');
       this.missingReleased.set(true);
     }catch(error){
-      if(!this.destroyed&&epoch===this.jobEpoch){this.communicationLost(error);}
+      if(!this.destroyed&&epoch===this.jobEpoch){
+        if(error instanceof TerminalHttpError&&error.memoryOnly){
+          this.offerNewCommand.set(true);
+          this.error.set('O Painel está em modo temporário, sem supervisor persistente.');
+        }else this.communicationLost(error);
+      }
     }finally{this.verifyingMissing.set(false);}
   }
   readonly missingReleased=signal(false);
@@ -227,7 +264,10 @@ export class TerminalComponent implements OnInit,OnDestroy {
   private destroyed=false;
   readonly snippets=['uname -a','df -h /','free -h','docker ps --format "{{.Names}}: {{.Status}}"'];
   ngOnInit():void {
-    try{const ids=this.readHistory();this.history.set(ids);this.trackedId.set(ids[0]??null);this.restoreConfirmation(ids[0]??null);if(ids.length)this.uncertain.set(true);}
+    try{const ids=this.readHistory();
+      const detached=!!ids[0]&&localStorage.getItem(DETACHED_KEY)===ids[0];
+      this.detached.set(detached);
+      this.history.set(ids);this.trackedId.set(detached?null:ids[0]??null);this.restoreConfirmation(this.trackedId());}
     catch{this.uncertain.set(true);this.error.set('Histórico indisponível. A execução fica bloqueada até validar a recuperação.');}
     this.polling=setInterval(()=>{if(!this.busy()&&!this.destroyed&&(this.uncertain()||this.job()?.state==='running')){if(this.status()?.configured)void this.pollJob();else void this.refresh();}},2000);
     void this.refresh();
@@ -252,7 +292,13 @@ export class TerminalComponent implements OnInit,OnDestroy {
       cache:'no-store',redirect:'error',signal:requestSignal,headers:data?{'content-type':'application/json'}:{accept:'application/json'},
       ...(data?{body:JSON.stringify(data)}:{})});
     if(response.status===401){if(!this.destroyed)this.sessionExpired.emit();throw new TerminalHttpError(401);}
-    if(!response.ok)throw new TerminalHttpError(response.status);
+    if(!response.ok){
+      let memoryOnly=false;
+      if(response.status===409&&/\/terminal\/ssh\/jobs\/[a-f0-9]{32}\/retire$/.test(path)){
+        try{memoryOnly=(await response.json())?.error===PERSISTENT_REQUIRED;}catch{/* unknown response */}
+      }
+      throw new TerminalHttpError(response.status,memoryOnly);
+    }
     let json:unknown;
     try{json=await response.json();}catch{throw Error('Resposta JSON inválida da VPS.');}
     if(!json||typeof json!=='object'||Array.isArray(json))throw Error('Resposta inválida da VPS.');
@@ -311,6 +357,7 @@ export class TerminalComponent implements OnInit,OnDestroy {
     const id=crypto.randomUUID().replace(/-/g,'');
     try{this.remember(id);}catch{this.cancel();this.error.set('Não foi possível guardar o identificador. Nenhum comando enviado.');return;}
     this.job.set(null);this.restoreConfirmation(null);this.missing.set(false);this.expired.set(false);this.missingReleased.set(false);
+    this.detached.set(false);this.offerNewCommand.set(false);
     this.cancel();
     this.jobEpoch++; // Invalidate any GET started before this command.
     this.busy.set(true);this.error.set('');
@@ -336,9 +383,12 @@ export class TerminalComponent implements OnInit,OnDestroy {
       if(this.destroyed||epoch!==this.jobEpoch)return;
       if(response.job){
         if(id&&response.job.id!==id)throw Error('Identificador divergente.');
-        if(!id)this.remember(response.job.id);
+        if(!id&&this.detached()&&response.job.state!=='running'&&response.job.stateConfirmed!==false){
+          this.validateJob(response.job);this.uncertain.set(false);this.error.set('');return;
+        }
+        if(!id){this.remember(response.job.id);this.detached.set(false);}
         this.applyJob(response.job);
-        this.missing.set(false);this.expired.set(false);
+        this.missing.set(false);this.expired.set(false);this.offerNewCommand.set(false);
         if(response.job.stateConfirmed===false)this.communicationLost();else {this.uncertain.set(false);this.error.set('');}
       }else if(id){
         await this.checkMissingJob(id,epoch);
@@ -386,7 +436,7 @@ export class TerminalComponent implements OnInit,OnDestroy {
   }
   private markMissing():void{
     this.missingReleased.set(false);this.missing.set(true);this.expired.set(false);this.uncertain.set(true);this.stopPending.set(false);
-    this.error.set('Tarefa não localizada (pode ter expirado ou não ter sido recebida). A execução não pode ser confirmada. Não reenvie o comando sem verificar a VPS.');
+    if(!this.offerNewCommand())this.error.set('Tarefa não localizada (pode ter expirado ou não ter sido recebida). A execução não pode ser confirmada. Não reenvie o comando sem verificar a VPS.');
   }
   private validateJob(job:TerminalJob):void{
     if(!job||!/^[a-f0-9]{32}$/.test(job.id)||
