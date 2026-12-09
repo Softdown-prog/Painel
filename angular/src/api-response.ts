@@ -46,7 +46,8 @@ export function sessionHttpFailure(status:number,data:Record<string,unknown>):st
 
 /** Public HTTP metadata only. Never include response body, cookies, command, job ID or credentials. */
 export class SessionRequestError extends Error{
- constructor(message:string,readonly diagnostic:string){super(message);}
+ readonly diagnostic:string;
+ constructor(message:string,diagnostic:string){super(message);this.diagnostic=diagnostic;}
 }
 export function sessionDiagnostic(response?:Response,data?:Record<string,unknown>):string{
  const code=typeof data?.['code']==='string'&&Object.hasOwn(SESSION_FAILURE_MESSAGES,data['code'])?data['code']:null;
