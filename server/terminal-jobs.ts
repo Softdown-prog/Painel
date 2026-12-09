@@ -26,10 +26,11 @@ type Deps={
  enabled?:boolean;configured?:boolean;manager?:TerminalJobManager|PersistentTerminalJobManager;
 };
 
-export function validJobCommand(data:unknown):data is {command:string}{
+export function validJobCommand(data:unknown):data is {command:string;requestId?:string}{
  if(!data||typeof data!=='object'||Array.isArray(data))return false;
  const value=data as Record<string,unknown>;
- return Object.keys(value).length===1&&typeof value['command']==='string'&&
+ return Object.keys(value).every(key=>key==='command'||key==='requestId')&&
+  (value['requestId']===undefined||(typeof value['requestId']==='string'&&ID.test(value['requestId'])))&&typeof value['command']==='string'&&
   value['command'].trim().length>0&&Buffer.byteLength(value['command'],'utf8')<=MAX_COMMAND_BYTES&&
   !/[\u0000-\u0008\u000b\u000c\u000e-\u001f\u007f]/.test(value['command']);
 }
@@ -78,6 +79,9 @@ export function streamSsh(command:string,onData:(chunk:string)=>void,signal:Abor
 export class TerminalJobManager {
  private readonly jobs=new Map<string,Job>();
  private activeId:string|null=null;
+ private readonly expiredIds=new Map<string,number>();
+ private expire(id:string):void{this.jobs.delete(id);this.expiredIds.set(id,Date.now());}
+ lookup(id:string):{job:Result|null;expired:boolean}{const job=this.get(id);return {job,expired:!job&&this.expiredIds.has(id)};}
  private readonly run:Runner;
  private readonly maxRuntimeMs:number;
  constructor(run:Runner=streamSsh,maxRuntimeMs=MAX_RUNTIME_MS){
@@ -88,14 +92,16 @@ export class TerminalJobManager {
   const now=Date.now();
   for(const [id,job] of this.jobs){
    if(job.state!=='running'&&job.finishedAt!==null&&
-      now-Date.parse(job.finishedAt)>RETAIN_MS)this.jobs.delete(id);
+      now-Date.parse(job.finishedAt)>RETAIN_MS)this.expire(id);
   }
   // Only one active job and a bounded history; no unbounded process memory.
   while(this.jobs.size>12){
    const oldest=[...this.jobs].find(([,job])=>job.state!=='running');
    if(!oldest)break;
-   this.jobs.delete(oldest[0]);
+   this.expire(oldest[0]);
   }
+  for(const [id,at] of this.expiredIds)if(now-at>RETAIN_MS)this.expiredIds.delete(id);
+  while(this.expiredIds.size>12){const oldest=this.expiredIds.keys().next().value;if(!oldest)break;this.expiredIds.delete(oldest);}
  }
  private snapshot(job:Job):Result{
   return {id:job.id,state:job.state,startedAt:job.startedAt,finishedAt:job.finishedAt,
@@ -117,10 +123,16 @@ export class TerminalJobManager {
   const job=ID.test(id)?this.jobs.get(id):undefined;
   return job?this.snapshot(job):null;
  }
- start(command:string):Result|null{
+ start(command:string,id=randomBytes(16).toString('hex')):Result|null{
   this.prune();
+  if(!ID.test(id))throw Error('Identificador inválido.');
+  if(this.expiredIds.has(id))throw Error('Identificador expirado.');
+  const existing=this.jobs.get(id);
+  if(existing){
+   if(existing.fingerprint!==createHash('sha256').update(command).digest('hex').slice(0,16))throw Error('Identificador já utilizado.');
+   return this.snapshot(existing);
+  }
   if(this.activeId!==null)return null;
-  const id=randomBytes(16).toString('hex');
   const controller=new AbortController();
   const job:Job={id,controller,state:'running',startedAt:new Date().toISOString(),
    finishedAt:null,exitCode:null,output:'',truncated:false,durationMs:0,error:null,
@@ -161,6 +173,7 @@ export class TerminalJobManager {
   return this.snapshot(job);
  }
  cancel(id:string):Result|null{
+  this.prune();
   const job=ID.test(id)?this.jobs.get(id):undefined;
   if(!job)return null;
   if(job.state==='running'&&!job.cancelled){
@@ -193,7 +206,7 @@ export async function handleSshTerminalJobRoute(req:IncomingMessage,res:ServerRe
    deps.send(res,400,{error:'Comando inválido (máximo de 4 MB).'});return true;
   }
   let job;
-  try{job=await jobs.start(input.command);}catch{respondFailure();return true;}
+  try{job=await jobs.start(input.command,input.requestId);}catch{respondFailure();return true;}
   if(!job){deps.send(res,429,{error:'Já existe uma tarefa SSH em execução. Consulte o andamento antes de iniciar outra.'});return true;}
   deps.send(res,202,{job});return true;
  }
@@ -203,8 +216,8 @@ export async function handleSshTerminalJobRoute(req:IncomingMessage,res:ServerRe
   if(!id){deps.send(res,404,{error:'Tarefa não encontrada.'});return true;}
   if(!match[2]&&req.method==='GET'){
    try{
-    const job=await jobs.get(id);
-    deps.send(res,job?200:404,job?{job}:{error:'Tarefa não encontrada.'});
+    const {job,expired}=await jobs.lookup(id);
+    deps.send(res,job?200:expired?410:404,job?{job}:{error:expired?'Tarefa expirada.':'Tarefa não encontrada.'});
    }catch{respondFailure();}
    return true;
   }

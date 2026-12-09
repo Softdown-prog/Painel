@@ -77,3 +77,10 @@ O host armazena o script temporariamente em arquivos root:root 0600, e os apaga 
 A versão em desenvolvimento adiciona unidades `systemd` no Ubuntu, executadas independentemente da API do Painel. O host mantém os metadados, a saída parcial e o script (temporário e restrito a root). O instalador possui dois modos: `check` apenas verifica e `apply` instala o auxiliar e o timer privado de limpeza `vps-panel-terminal-gc.timer`. O timer é persistente em reinicializações do Ubuntu e executa a coleta a cada 15 minutos, removendo material expirado. Se ele estiver desativado, novos comandos são recusados antes de armazenar o script.
 
 O modo `PANEL_TERMINAL_PERSISTENT` continua **desligado por padrão**. Sua ativação exige homologação de permissões, instalação manual no host e publicação futura da API, tudo separado da migração Angular. A produção atual não recebe estas alterações com commits nesta branch.
+
+
+### Recuperação Angular por identidade estável
+
+O Terminal reserva um ID aleatório antes do POST e mantém apenas até 12 IDs no armazenamento local; scripts, saída e credenciais não são persistidos pelo navegador. A API aceita o ID da solicitação e reutiliza a tarefa existente com a mesma impressão digital enquanto retida. Após falha de comunicação, o navegador consulta somente o ID, sem repetir POST. Um 404 não prova que o comando nunca executou: o registro pode ter expirado. O modo em memória não resiste a reinício da API; o modo persistente exige o auxiliar atualizado e habilitado no host. O modelo atual de autenticação possui uma única conta administrativa compartilhada, não contas individuais.
+
+O índice de expiração guarda somente IDs e horário de remoção (máximo 12 por até uma hora adicional, sem saída ou script). Quando o índice não permite comprovar a expiração, o estado é não localizado; a liberação manual exige confirmação de verificação externa e não reenvia comandos. O navegador guarda também o último estado e horário confirmados, sem logs. A deduplicação não é garantida além dos limites de retenção, nem após reinício no modo exclusivamente em memória.

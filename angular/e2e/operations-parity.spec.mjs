@@ -53,7 +53,7 @@ async function fixture(page,{failLinks=false,holdFirstRun=false,hostCleanup=fals
     }else if(method==='GET'&&path==='/terminal/ssh/jobs/current'){
       body={job:null};
     }else if(method==='POST'&&path==='/terminal/ssh/jobs'){
-      body={job:{id:'a'.repeat(32),state:'completed',startedAt:'2026-10-31T12:00:00Z',
+      body={job:{id:req.postDataJSON().requestId,state:'completed',startedAt:'2026-10-31T12:00:00Z',
         finishedAt:'2026-10-31T12:00:01Z',exitCode:0,
         output:'saída de teste, sem VPS',truncated:false,durationMs:1000,
         error:null,fingerprint:'test-only'}};

@@ -91,8 +91,15 @@ export class PersistentTerminalJobManager {
   const result=await this.request('status',id);
   return this.parse(result);
  }
- async start(command:string):Promise<HostJob|null>{
-  const id=randomBytes(16).toString('hex');
+ async lookup(id:string):Promise<{job:HostJob|null;expired:boolean}>{
+  if(!JOB_ID.test(id))return {job:null,expired:false};
+  const result=await this.request('status',id);
+  const job=this.parse(result);
+  if(job&&job.id!==id)throw Error('Identificador de tarefa inconsistente.');
+  return {job,expired:!job&&result['expired']===true};
+ }
+ async start(command:string,id=randomBytes(16).toString('hex')):Promise<HostJob|null>{
+  if(!JOB_ID.test(id))throw Error('Identificador inválido.');
   const result=await this.request('start',id,command);
   if(result['busy']===true)return null;
   const job=this.parse(result);
@@ -105,7 +112,7 @@ export class PersistentTerminalJobManager {
   return this.parse(result);
  }
  private parse(value:Record<string,unknown>):HostJob|null{
-  if(value['job']===null||value['notFound']===true)return null;
+  if(value['job']===null||value['notFound']===true||value['expired']===true)return null;
   if(!valid(value['job']))throw Error('Supervisor SSH retornou um estado inválido.');
   return value['job'];
  }

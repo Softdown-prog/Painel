@@ -215,7 +215,7 @@
         } @else if (page() === 'projects') {
           <panel-github-projects />
         } @else if (page() === 'terminal') {
-          <panel-vps-terminal />
+          <panel-vps-terminal (sessionExpired)="checkSession()" />
         } @else if (page() === 'agents') {
           <panel-agents />
         } @else if (page() === 'revisions') {
