@@ -16,6 +16,7 @@
       <strong>Novos comandos bloqueados</strong>
       <p>ID que bloqueia o Terminal: {{trackedId()}}</p>
       <p>{{uncertain()?(missing()?'Tarefa não localizada — execução não confirmada.':'Estado da execução não confirmado.'):'Tarefa em execução.'}} Consultar outro ID não libera este bloqueio.</p>
+      @if(uncertain()&&lastConfirmed()){<p>Último estado confirmado: {{stateLabel(lastConfirmed()!)}} · {{confirmedAt()}}. Não é uma confirmação do estado atual.</p>}
     </section>
   }
   @if(history().length){<label for="terminalHistory">Execuções recentes (identificadores)</label>
@@ -34,12 +35,18 @@
         <button type="button" (click)="closeHistory()">Voltar ao acompanhamento atual</button>
       </div>
       @if(historyLoading()){<p role="status">Consultando tarefa do histórico…</p>}
-      @if(historyError()){<p role="alert" class="error">{{historyError()}}</p>}
+      @if(historyError()){<p role="alert" class="error">{{historyError()}}</p>
+        @if(!viewedJob()&&historyLastReceipt();as last){<p>Último estado confirmado: {{stateLabel(last.state)}} · {{last.confirmedAt}}. O estado atual não foi confirmado.</p>}
+      }
       @if(viewedJob();as item){
-        <p>{{stateLabel(item.state)}} · {{item.startedAt}} · Código {{item.exitCode??'não informado'}}</p>
+        <p>{{item.stateConfirmed===false?'Último estado confirmado: ':''}}{{stateLabel(item.state)}} · {{item.startedAt}} · Código {{item.exitCode??'não informado'}}</p>
+        @if(item.receipt;as receipt){
+          <p>Recibo da VPS · Confirmado em {{receipt.confirmedAt}} · Finalizado em {{receipt.finishedAt??'não confirmado'}} · Retenção: 1 hora, até 12 tarefas.</p>
+          @if(receipt.outputOmitted){<p class="warning">Trechos não permitidos foram omitidos do recibo para proteger segredos.</p>}
+        }@else{<p>Recibo persistente indisponível nesta execução. A saída abaixo é a consulta administrativa original, não um recibo filtrado.</p>}
         @if(item.truncated){<p class="warning">A saída foi truncada pelo servidor.</p>}
-        <pre tabindex="0">{{item.output||'(nenhuma saída)'}}</pre>
-        <div class="copy-output-row"><button type="button" (click)="copyHistoryOutput()" [disabled]="!item.output">{{historyCopy()==='copied'?'✓ Copiado':'Copiar saída do histórico'}}</button></div>
+        <pre tabindex="0">{{(item.receipt?item.receipt.output:item.output)||'(nenhuma saída permitida no recibo)'}}</pre>
+        <div class="copy-output-row"><button type="button" (click)="copyHistoryOutput()" [disabled]="!(item.receipt?item.receipt.output:item.output)">{{historyCopy()==='copied'?'✓ Copiado':'Copiar saída do histórico'}}</button></div>
         @if(historyCopy()==='failed'){<p role="alert">Não foi possível copiar a saída do histórico.</p>}
       }
     </section>
@@ -85,7 +92,15 @@
           @default{<span class="warn">● Finalizada com falha</span>}
         }}
       </strong><small>{{current.startedAt}}</small></div>
-      <p>Identificador: <code>{{current.id}}</code>. A execução continua enquanto você navega por outras telas; a saída é atualizada automaticamente.</p>
+      <p>Identificador: <code>{{current.id}}</code>. {{uncertain()?'Estado atual não confirmado. O último registro não prova que a tarefa ainda está em execução.':'O acompanhamento é atualizado automaticamente.'}}</p>
+      @if(current.receipt;as receipt){
+        <details aria-label="Recibo da tarefa na VPS"><summary>Recibo da tarefa (somente leitura)</summary>
+          <p>Último estado confirmado: {{stateLabel(receipt.state)}} · {{receipt.confirmedAt}}</p>
+          <p>Início: {{receipt.startedAt}} · Fim: {{receipt.finishedAt??'não confirmado'}} · Código {{receipt.exitCode??'não informado'}} · Retenção: 1 hora, até 12 tarefas.</p>
+          @if(receipt.outputOmitted){<p class="warning">Trechos não permitidos foram omitidos para proteger segredos.</p>}
+          <pre tabindex="0">{{receipt.output||'(nenhuma saída permitida no recibo)'}}</pre>
+        </details>
+      }
       @if(current.state==='running'&&!viewedId()){
         <div class="actions">
           <button type="button" (click)="pollJob()" [disabled]="busy()">Atualizar saída</button>

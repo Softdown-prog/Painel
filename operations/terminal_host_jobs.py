@@ -82,7 +82,44 @@ def read_meta(job_id):
         raise ValueError('Invalid persisted job metadata')
     return data
 
+# Fail closed: arbitrary shell output can contain secrets without any recognizable
+# token format. Only fixed, non-secret status literals survive in the receipt.
+# Live administrative output retains its existing private, short-lived handling.
+RECEIPT_LINES = frozenset(('OK','PASS','FAIL','SUCCESS','ERROR','DONE','recibo-ok',
+                           'TOOLBOX_SUCCESS','tarefa-original','hello-from-host'))
+RECEIPT_MAX_LINES = 200
+
+def filtered_receipt_output(job_id):
+    path=ROOT/('output-'+check_id(job_id)+'.txt')
+    if not path.is_file() or path.is_symlink():
+        return '',False
+    with path.open('rb') as stream:
+        raw=stream.read(MAX_OUTPUT+1)
+    lines=raw.decode('utf-8','replace').split('\n')
+    kept=[]
+    omitted=False
+    for line in lines:
+        line=line.removesuffix('\r')
+        if not line:
+            continue
+        if line in RECEIPT_LINES and len(kept)<RECEIPT_MAX_LINES:
+            kept.append(line)
+        else:
+            omitted=True
+    if len(raw)>MAX_OUTPUT:
+        omitted=True
+    return '\n'.join(kept),omitted
+
 def save(data):
+    output,omitted=filtered_receipt_output(data['id'])
+    data['receipt']={
+        'id':data['id'],'state':data['state'],'confirmedAt':now(),
+        'startedAt':data['startedAt'],'finishedAt':data.get('finishedAt'),
+        'exitCode':data.get('exitCode'),'output':output,'outputOmitted':omitted,
+        'truncated':bool(data.get('truncated',False)),
+        'retentionSeconds':MAX_AGE,'retentionMaxJobs':MAX_JOBS,
+    }
+    # The receipt and execution metadata are committed together, not in two files.
     atomic(meta_path(data['id']), encode(data).encode('utf-8'))
 
 def unit(job_id):
@@ -116,7 +153,10 @@ def reconcile(data):
         (ROOT/('script-'+data['id']+'.sh')).unlink(missing_ok=True)
         return data
     active, result=systemd_state(data['id'])
-    if active in ('active','activating','deactivating','unavailable'):
+    if active == 'unavailable':
+        # A failed observation is not a new confirmation of running state.
+        return {**data,'stateConfirmed':False}
+    if active in ('active','activating','deactivating'):
         return data
     started=data.get('startedAt')
     seconds=0
@@ -214,7 +254,9 @@ def public(data):
             'finishedAt':finished,'exitCode':data.get('exitCode'),
             'output':content,'truncated':data.get('truncated',False),
             'durationMs':max(0,round((end-start)*1000)),
-            'error':data.get('error'),'fingerprint':data['fingerprint']}
+            'error':data.get('error'),'fingerprint':data['fingerprint'],
+            'stateConfirmed':data.get('stateConfirmed',True),
+            'receipt':data.get('receipt')}
 
 def start(job_id, fingerprint):
     check_id(job_id)
@@ -228,7 +270,7 @@ def start(job_id, fingerprint):
     if previous:
         if previous['fingerprint']!=fingerprint:
             raise ValueError('Job identity already used')
-        return {'job':public(previous)}
+        return {'job':public(reconcile(previous))}
     if any(entry['state']=='running' for entry in existing):
         return {'busy':True}
     script=sys.stdin.buffer.read(MAX_COMMAND+1)
@@ -309,17 +351,24 @@ def run(job_id):
                         file.truncate(len(tail))
                     if total>MAX_OUTPUT and not data['truncated']:
                         data['truncated']=True
-                        save(data)
+                        with open(ROOT/'operations.lock','a+') as lock:
+                            fcntl.flock(lock,fcntl.LOCK_EX)
+                            latest=read_meta(job_id)
+                            if latest is not None and latest['state']=='running':
+                                latest['truncated']=True
+                                save(latest)
             code=process.wait()
     finally:
         script.unlink(missing_ok=True)
-        latest=read_meta(job_id)
-        if latest is not None:
-            latest['state']='cancelled' if latest.get('cancelRequested') else ('completed' if code==0 else 'failed')
-            latest['exitCode']=code
-            latest['finishedAt']=now()
-            latest['truncated']=data['truncated']
-            save(latest)
+        with open(ROOT/'operations.lock','a+') as lock:
+            fcntl.flock(lock,fcntl.LOCK_EX)
+            latest=read_meta(job_id)
+            if latest is not None and latest['state']=='running':
+                latest['state']='cancelled' if latest.get('cancelRequested') else ('completed' if code==0 else 'failed')
+                latest['exitCode']=code
+                latest['finishedAt']=now()
+                latest['truncated']=data['truncated']
+                save(latest)
     return code if code is not None else 1
 
 def cancel(job_id):
@@ -327,6 +376,8 @@ def cancel(job_id):
     if data is None:
         return {'notFound':True}
     data=reconcile(data)
+    if data.get('stateConfirmed') is False:
+        return {'job':public(data)}
     if data['state']=='running':
         data['cancelRequested']=True
         save(data)
