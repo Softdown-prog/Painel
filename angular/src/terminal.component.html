@@ -57,6 +57,9 @@
     </section>
   }
   @if(trackedId()&&!job()){<p>Identificador: <code>{{trackedId()}}</code></p>}
+  @if(!viewedId()&&missing()&&!uncertain()&&lastConfirmed()==='completed'){
+    <p role="status">A tarefa anterior já tinha conclusão confirmada; a saída não está disponível. Você pode preparar um novo comando.</p>
+  }
   @if(!viewedId()&&missing()&&uncertain()){
     <p>Confira a execução diretamente no host por outro canal antes de liberar novos comandos.</p>
     @if(!releasePending()){<button type="button" (click)="releasePending.set(true)">Conferi a VPS — encerrar acompanhamento</button>}

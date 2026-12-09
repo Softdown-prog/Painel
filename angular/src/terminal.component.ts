@@ -329,7 +329,7 @@ export class TerminalComponent implements OnInit,OnDestroy {
         this.missing.set(false);this.expired.set(false);this.releasePending.set(false);
         if(response.job.stateConfirmed===false)this.communicationLost();else {this.uncertain.set(false);this.error.set('');}
       }else if(id){
-        this.markMissing();
+        await this.checkMissingJob(id,epoch);
       }else{
         // No known submission and no server job. Verify storage is usable.
         localStorage.setItem(HISTORY_KEY,JSON.stringify(this.readHistory()));
@@ -339,11 +339,37 @@ export class TerminalComponent implements OnInit,OnDestroy {
       if(!this.destroyed&&epoch===this.jobEpoch){
         if(e instanceof TerminalHttpError&&e.status===410&&this.trackedId()){
           this.job.set(null);this.result.set(null);this.output.set('');this.expired.set(true);this.missing.set(false);this.uncertain.set(false);this.releasePending.set(false);this.error.set('Tarefa expirada. A retenção do servidor terminou; a saída não está mais disponível.');
-        }else if(e instanceof TerminalHttpError&&e.status===404&&this.trackedId())this.markMissing();
+        }else if(e instanceof TerminalHttpError&&e.status===404&&this.trackedId())await this.checkMissingJob(this.trackedId()!,epoch);
         else this.communicationLost(e);
       }
     }finally{
       if(this.pollInFlightEpoch===epoch)this.pollInFlightEpoch=null;
+    }
+  }
+  private async checkMissingJob(id:string,epoch:number):Promise<void>{
+    // A missing receipt is not an uncertain execution if this exact ID
+    // previously reached a server-confirmed successful terminal state.
+    if(this.lastConfirmed()!=='completed'||!this.confirmedAt()){
+      this.markMissing();
+      return;
+    }
+    try{
+      const {job:current}=await this.api<{job:TerminalJob|null}>('/terminal/ssh/jobs/current');
+      if(this.destroyed||epoch!==this.jobEpoch||this.trackedId()!==id)return;
+      if(current!==null){
+        this.validateJob(current);
+        if(current.state==='running'||current.stateConfirmed===false){
+          this.markMissing();
+          return;
+        }
+      }
+      // Keep the old ID and confirmation in history. A new, explicitly
+      // confirmed submission will allocate its own ID through execute().
+      this.job.set(null);this.result.set(null);this.output.set('');
+      this.missing.set(true);this.expired.set(false);this.releasePending.set(false);
+      this.uncertain.set(false);this.error.set('');
+    }catch(error){
+      if(!this.destroyed&&epoch===this.jobEpoch&&this.trackedId()===id)this.communicationLost(error);
     }
   }
   private markMissing():void{

@@ -513,3 +513,45 @@ test('localizar tarefa do servidor diferente do ID pendente nunca libera bloquei
  expect(await page.evaluate(()=>JSON.parse(localStorage.getItem('panel.terminal.ids.v1')))).toEqual([pending,other]);
  expect(requests.every(r=>r.method==='GET')).toBe(true);
 });
+
+test('recibo de tarefa concluída ausente permite comando novo, mas não reenvia o anterior',async({page})=>{
+ const old='5'.repeat(32);const at='2026-12-09T04:39:40.389Z';const posts=[];
+ await page.addInitScript(({id,at})=>{
+  if(!localStorage.getItem('panel.terminal.ids.v1')){
+   localStorage.setItem('panel.terminal.ids.v1',JSON.stringify([id]));
+   localStorage.setItem('panel.terminal.confirmed.v1',JSON.stringify({[id]:{state:'completed',at}}));
+  }
+ },{id:old,at});
+ let active=true;
+ await page.route('**/api/**',async route=>{
+  const req=route.request(),path=new URL(req.url()).pathname.slice(4);
+  let status=200,body;
+  if(path==='/session')body={authenticated:true,setupRequired:false};
+  else if(path==='/terminal/ssh/status')body={enabled:true,configured:true};
+  else if(path==='/terminal/ssh/jobs/'+old){status=404;body={error:'missing'};}
+  else if(path==='/terminal/ssh/jobs/current')body={job:active?{...makeJob('running',''),id:'6'.repeat(32)}:null};
+  else if(path==='/terminal/ssh/jobs'&&req.method()==='POST'){
+   const submitted=req.postDataJSON();
+   posts.push(submitted);
+   body={job:{...makeJob('completed','novo'),id:submitted.requestId}};
+  }else if(posts.length&&path==='/terminal/ssh/jobs/'+posts[0].requestId)body={job:{...makeJob('completed','novo'),id:posts[0].requestId}};
+  else{status=503;body={error:'fixture'};}
+  await route.fulfill({status,contentType:'application/json',body:JSON.stringify(body)});
+ });
+ await page.goto('/angular/#terminal');
+ await expect(page.getByRole('region',{name:'Bloqueio de novas execuções'})).toContainText(old);
+ await expect(page.locator('#sshCommand')).toBeDisabled();
+ expect(posts).toEqual([]);
+ active=false;
+ await page.reload();
+ await expect(page.getByText('A tarefa anterior já tinha conclusão confirmada;', {exact:false})).toBeVisible();
+ await page.locator('#sshCommand').fill('printf novo');
+ await page.getByRole('button',{name:'Preparar execução'}).click();
+ expect(posts).toEqual([]);
+ await page.getByRole('button',{name:'Confirmar execução'}).click();
+ await expect.poll(()=>posts.length).toBe(1);
+ expect(posts[0].command).toBe('printf novo');
+ expect(posts[0].requestId).not.toBe(old);
+ await expect(page.getByRole('region',{name:'Resultado do terminal'})).toContainText('novo');
+ expect(await page.evaluate(()=>JSON.parse(localStorage.getItem('panel.terminal.ids.v1')))).toContain(old);
+});
