@@ -56,6 +56,8 @@ test('setup, login, session and logout require the edge key', async () => {
     assert.equal((await request('/session', 'GET', undefined, key, cookie)).data.authenticated, true);
     assert.equal((await request('/services')).response.status, 401);
     assert.equal((await request('/panel-version')).response.status, 401);
+    assert.equal((await request('/repositories/checks')).response.status, 401);
+    assert.equal((await request('/repositories/checks', 'POST', {}, key, cookie)).response.status, 404);
     assert.equal((await request('/terminal/ssh/exec', 'POST', { command:'whoami' })).response.status, 401);
     assert.equal((await request('/agents/status')).response.status, 401);
     assert.equal((await request('/agents/projects')).response.status,401);

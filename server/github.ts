@@ -2,6 +2,8 @@ import { readFileSync, writeFileSync, renameSync, existsSync } from 'node:fs';
 import { join } from 'node:path';
 import type { IncomingMessage, ServerResponse } from 'node:http';
 import { legacySoftloadEnabled } from './legacy-softload-profile.ts';
+import { A7_REPOSITORY, PANEL_REPOSITORY, TERRANIA_REPOSITORY, imageStages,
+  imageWorkflows, readA7Check, workspaceChecks } from './deployment-checks.ts';
 
 export type LinkedRepository = {
   fullName: string;
@@ -14,20 +16,62 @@ type Dependencies = {
   body: (req: IncomingMessage) => Promise<Record<string, unknown>>;
 };
 const initial: LinkedRepository = { fullName: 'Softdown-prog/Softloadv4', branch: 'main', workflow: 'deploy.yml' };
-const panelRepository: LinkedRepository = { fullName: 'Softdown-prog/Painel', branch: 'main', workflow: 'deploy-vps.yml' };
+const monitored: LinkedRepository[] = [
+  {fullName: PANEL_REPOSITORY, branch: 'main', workflow: 'deploy-vps.yml'},
+  {fullName: TERRANIA_REPOSITORY, branch: 'main', workflow: 'deploy-vps.yml'},
+  {fullName: A7_REPOSITORY, branch: 'main', workflow: 'a7-runtime-validation.yml'}
+];
 const runsCache = new Map<string,{expires:number; data:unknown}>();
-function visibleRepositories(dataDir: string): LinkedRepository[] {
-  const saved=readRepositories(dataDir);
-  return saved.some(repo=>repo.fullName.toLowerCase()===panelRepository.fullName.toLowerCase())
-    ? saved : [panelRepository,...saved];
+function visibleRepositories(saved: LinkedRepository[]): LinkedRepository[] {
+  const names = new Set(monitored.map(repo => repo.fullName.toLowerCase()));
+  return [
+    ...monitored.filter(repo => validRepository(repo.fullName)).map(repo => {
+      const savedRepo = saved.find(item => item.fullName.toLowerCase() === repo.fullName.toLowerCase());
+      return savedRepo ? {...savedRepo, fullName: repo.fullName} : repo;
+    }),
+    ...saved.filter(repo => !names.has(repo.fullName.toLowerCase()))
+  ];
 }
-async function cachedGithub(path:string):Promise<any> {
+async function cachedGithub(path:string, ttl=30000):Promise<any> {
   const last=runsCache.get(path);
   if (last && last.expires>Date.now()) return last.data;
   const data=await github(path);
-  runsCache.set(path,{expires:Date.now()+30000,data});
+  runsCache.set(path,{expires:Date.now()+ttl,data});
   if (runsCache.size>100) runsCache.clear();
   return data;
+}
+
+function workflowRuns(value: any): any[] {
+  if (!Array.isArray(value?.workflow_runs)) throw new GitHubError(502, 'Execuções do GitHub indisponíveis.');
+  return value.workflow_runs;
+}
+
+async function readAllRuns(repo: LinkedRepository) {
+  const root = '/repos/' + repo.fullName + '/actions';
+  const branch = '&branch=' + encodeURIComponent(repo.branch);
+  const workflows = imageWorkflows(repo.fullName);
+  const [recent, latest] = await Promise.all([
+    cachedGithub(root + '/runs?per_page=20' + branch).then(workflowRuns),
+    Promise.allSettled(workflows.map(workflow =>
+      cachedGithub(root + '/workflows/' + workflow.file + '/runs?per_page=10' + branch).then(workflowRuns)
+        .then(runs => runs.find(run => run.conclusion !== 'skipped'))))
+  ]);
+  const imageRuns = latest.flatMap(result => result.status === 'fulfilled' && result.value ? [result.value] : []);
+  const focus = new Set(imageRuns.map(run => run.id));
+  const runs = [...recent, ...imageRuns];
+  const unique = new Map(runs.map(run => [run.id, run]));
+  return Promise.all([...unique.values()].map(async (run, index) => {
+    const workflow = workflows.find(item => run.path === '.github/workflows/' + item.file);
+    const image = workflow ? await imageStages(workflow, async () => {
+      if (!Number.isSafeInteger(run.id) || run.id < 1 || !Number.isSafeInteger(run.run_attempt) || run.run_attempt < 1 ||
+          (index >= 8 && !focus.has(run.id))) return null;
+      return cachedGithub(root + '/runs/' + run.id + '/attempts/' + run.run_attempt + '/jobs?per_page=50');
+    }) : undefined;
+    return {id: run.id, sha: run.head_sha, branch: run.head_branch, status: run.status,
+      conclusion: run.conclusion, createdAt: run.created_at, updatedAt: run.updated_at,
+      name: run.name, workflowId: run.workflow_id, event: run.event, url: run.html_url,
+      ...(image ? {image, imageFocus: focus.has(run.id)} : {})};
+  }));
 }
 
 const allowedOwner = process.env['PANEL_GITHUB_ALLOWED_OWNER'] || 'Softdown-prog';
@@ -127,7 +171,14 @@ export async function handleGitHubRoute(req: IncomingMessage, res: ServerRespons
   const send = (status: number, data: unknown): void => deps.send(res, status, data);
   try {
     if (path === '/repositories' && req.method === 'GET') {
-      send(200, { repositories: readRepositories(deps.dataDir), tokenConfigured: Boolean(token()), allowedOwner });
+      const repositories = readRepositories(deps.dataDir);
+      send(200, { repositories, monitoredRepositories: visibleRepositories(repositories), tokenConfigured: Boolean(token()), allowedOwner });
+      return true;
+    }
+    if (path === '/repositories/checks' && req.method === 'GET') {
+      const manual = await workspaceChecks(path => cachedGithub(path, 5 * 60_000));
+      const independent = readA7Check(process.env['PANEL_A7_CI_STATUS_FILE']);
+      send(200, {checks: [...manual, independent]});
       return true;
     }
     if (path === '/repositories' && req.method === 'POST') {
@@ -155,19 +206,18 @@ export async function handleGitHubRoute(req: IncomingMessage, res: ServerRespons
     const fullName = match[1] + '/' + match[2];
     if (!validRepository(fullName)) throw new GitHubError(400, 'Repositório inválido.');
     const linked = readRepositories(deps.dataDir);
-    const visible = visibleRepositories(deps.dataDir);
+    const visible = visibleRepositories(linked);
     const repo = visible.find(item => item.fullName.toLowerCase() === fullName.toLowerCase());
     if (!repo) throw new GitHubError(404, 'Conecte este repositório antes de operá-lo.');
+    const registered=linked.some(item=>item.fullName.toLowerCase()===repo.fullName.toLowerCase());
     if (!match[3] && req.method === 'DELETE') {
-      if (repo.fullName === panelRepository.fullName && !linked.some(item=>item.fullName===repo.fullName))
-        throw new GitHubError(409, 'O Painel é monitorado como repositório principal.');
+      if (!registered) throw new GitHubError(409, 'O repositório tem monitoramento somente para leitura.');
       saveRepositories(deps.dataDir, linked.filter(item => item.fullName.toLowerCase() !== repo.fullName.toLowerCase()));
       console.log('GitHub repository disconnected: ' + fullName);
       send(200, { ok: true });
       return true;
     }
-    const registered=linked.some(item=>item.fullName.toLowerCase()===repo.fullName.toLowerCase());
-    // Built-in Panel monitoring is GET-only. It never authorizes workflow dispatch
+    // Built-in monitoring is GET-only. It never authorizes workflow dispatch
     // or legacy operations unless the admin explicitly registers that repository.
     if (!registered && !['runs-all'].includes(match[3] || '') &&
         !/^runs\/[1-9][0-9]{0,15}\/jobs$/.test(match[3] || ''))
@@ -181,15 +231,8 @@ export async function handleGitHubRoute(req: IncomingMessage, res: ServerRespons
       })) });
       return true;
     }
-    // All workflows are shown together so Pages, backend and staging cannot
-    // be mistaken for one another. Only registered repositories are queryable.
     if (match[3] === 'runs-all' && req.method === 'GET') {
-      const data = await cachedGithub('/repos/' + repo.fullName + '/actions/runs?per_page=20&branch=' + encodeURIComponent(repo.branch));
-      send(200, { runs: (Array.isArray(data.workflow_runs) ? data.workflow_runs : []).map((run: any) => ({
-        id: run.id, sha: run.head_sha, branch: run.head_branch, status: run.status,
-        conclusion: run.conclusion, createdAt: run.created_at, updatedAt: run.updated_at,
-        name: run.name, workflowId: run.workflow_id, event: run.event, url: run.html_url
-      })) });
+      send(200, {runs: await readAllRuns(repo)});
       return true;
     }
     const jobsMatch = /^runs\/([1-9][0-9]{0,15})\/jobs$/.exec(match[3] || '');
@@ -199,6 +242,10 @@ export async function handleGitHubRoute(req: IncomingMessage, res: ServerRespons
       const data = await cachedGithub('/repos/' + repo.fullName + '/actions/runs/' + id + '/jobs?per_page=50');
       send(200, { jobs: (Array.isArray(data.jobs) ? data.jobs : []).map((job: any) => ({
         id: job.id, name: job.name, status: job.status, conclusion: job.conclusion,
+        executor: Array.isArray(job.labels) && job.labels.includes('self-hosted')
+          ? (job.labels.includes('lhs-vps-isolated') && repo.fullName === A7_REPOSITORY
+            ? 'a7-vps' : 'self-hosted')
+          : typeof job.runner_name === 'string' && job.runner_name.startsWith('GitHub Actions ') ? 'github' : 'unknown',
         startedAt: job.started_at, completedAt: job.completed_at,
         steps: (Array.isArray(job.steps) ? job.steps : []).slice(0, 30).map((step: any) => ({
           name: step.name, status: step.status, conclusion: step.conclusion, number: step.number
