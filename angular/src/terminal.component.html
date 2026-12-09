@@ -13,6 +13,13 @@
       @for(id of history();track id){<option [value]="id">{{id}}</option>}
     </select>}
   @if(trackedId()&&!job()){<p>Identificador: <code>{{trackedId()}}</code></p>}
+  @if(missing()&&uncertain()){
+    <p>Confira a execução diretamente no host por outro canal antes de liberar novos comandos.</p>
+    @if(!releasePending()){<button type="button" (click)="releasePending.set(true)">Conferi a VPS — encerrar acompanhamento</button>}
+    @else {<p>Confirme apenas se verificou o estado da execução no host. Esta ação não repete nem cancela comandos.</p>
+      <button type="button" (click)="releasePending.set(false)">Voltar</button>
+      <button type="button" (click)="releaseMissing()">Confirmar verificação externa</button>}
+  }
   <div class="presets" aria-label="Exemplos de comandos somente leitura">
     @for(example of snippets; track example){<button type="button" [disabled]="busy()||uncertain()||job()?.state==='running'" (click)="choose(example)">{{example}}</button>}
   </div>
@@ -41,7 +48,7 @@
         @else {@switch(current.state){
           @case('running'){<span class="good">● Em execução</span>}
           @case('completed'){<span class="good">● Concluída</span>}
-          @case('cancelled'){<span class="warn">● Cancelamento solicitado</span>}
+          @case('cancelled'){<span class="warn">● Cancelada</span>}
           @case('timed_out'){<span class="warn">● Limite de segurança (30 minutos)</span>}
           @default{<span class="warn">● Finalizada com falha</span>}
         }}
@@ -78,7 +85,7 @@
   </section>}
   @if(result();as r){
     <section class="result" aria-label="Resultado do terminal">
-      <div class="result-bar"><strong [class.failed]="r.exitCode!==0">Saída · código {{r.exitCode}}</strong>
+      <div class="result-bar"><strong [class.failed]="r.exitCode!==null&&r.exitCode!==0">Saída · código {{r.exitCode??'não informado'}}</strong>
         <small>{{executedAt()}}</small></div>
       @if(r.timedOut){<p class="error">Tempo limite atingido; a execução foi interrompida.</p>}
       @if(r.truncated){<p class="warning">Exibindo somente o final do log (até 64 mil caracteres). Confira também o código de saída acima.</p>}

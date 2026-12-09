@@ -79,6 +79,9 @@ export function streamSsh(command:string,onData:(chunk:string)=>void,signal:Abor
 export class TerminalJobManager {
  private readonly jobs=new Map<string,Job>();
  private activeId:string|null=null;
+ private readonly expiredIds=new Map<string,number>();
+ private expire(id:string):void{this.jobs.delete(id);this.expiredIds.set(id,Date.now());}
+ expired(id:string):boolean{this.prune();return this.expiredIds.has(id);}
  private readonly run:Runner;
  private readonly maxRuntimeMs:number;
  constructor(run:Runner=streamSsh,maxRuntimeMs=MAX_RUNTIME_MS){
@@ -89,14 +92,16 @@ export class TerminalJobManager {
   const now=Date.now();
   for(const [id,job] of this.jobs){
    if(job.state!=='running'&&job.finishedAt!==null&&
-      now-Date.parse(job.finishedAt)>RETAIN_MS)this.jobs.delete(id);
+      now-Date.parse(job.finishedAt)>RETAIN_MS)this.expire(id);
   }
   // Only one active job and a bounded history; no unbounded process memory.
   while(this.jobs.size>12){
    const oldest=[...this.jobs].find(([,job])=>job.state!=='running');
    if(!oldest)break;
-   this.jobs.delete(oldest[0]);
+   this.expire(oldest[0]);
   }
+  for(const [id,at] of this.expiredIds)if(now-at>RETAIN_MS)this.expiredIds.delete(id);
+  while(this.expiredIds.size>12){const oldest=this.expiredIds.keys().next().value;if(!oldest)break;this.expiredIds.delete(oldest);}
  }
  private snapshot(job:Job):Result{
   return {id:job.id,state:job.state,startedAt:job.startedAt,finishedAt:job.finishedAt,
@@ -121,6 +126,7 @@ export class TerminalJobManager {
  start(command:string,id=randomBytes(16).toString('hex')):Result|null{
   this.prune();
   if(!ID.test(id))throw Error('Identificador inválido.');
+  if(this.expiredIds.has(id))throw Error('Identificador expirado.');
   const existing=this.jobs.get(id);
   if(existing){
    if(existing.fingerprint!==createHash('sha256').update(command).digest('hex').slice(0,16))throw Error('Identificador já utilizado.');
@@ -210,7 +216,8 @@ export async function handleSshTerminalJobRoute(req:IncomingMessage,res:ServerRe
   if(!match[2]&&req.method==='GET'){
    try{
     const job=await jobs.get(id);
-    deps.send(res,job?200:404,job?{job}:{error:'Tarefa não encontrada.'});
+    const expired=!job&&await jobs.expired(id);
+    deps.send(res,job?200:expired?410:404,job?{job}:{error:expired?'Tarefa expirada.':'Tarefa não encontrada.'});
    }catch{respondFailure();}
    return true;
   }

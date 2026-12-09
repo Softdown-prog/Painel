@@ -68,7 +68,7 @@ test('Terminal bloqueia sobreposição de polls e ignora resposta antiga após c
  expect(pollingCount).toBe(1); // one HTTP GET per generation
  await page.getByRole('button',{name:'Solicitar interrupção'}).click();
  await page.getByRole('button',{name:'Confirmar interrupção'}).click();
- await expect(page.getByRole('region',{name:'Acompanhamento da tarefa SSH'})).toContainText('Cancelamento solicitado');
+ await expect(page.getByRole('region',{name:'Acompanhamento da tarefa SSH'})).toContainText('Cancelada');
  releaseOld();
  await expect(page.getByRole('region',{name:'Acompanhamento da tarefa SSH'})).not.toContainText('Em execução');
  await expect(page.getByRole('region',{name:'Resultado do terminal'})).toContainText('interrompida');

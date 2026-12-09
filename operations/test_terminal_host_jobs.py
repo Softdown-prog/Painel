@@ -242,7 +242,22 @@ print(host.public(host.prune()[0])['state'])
         (self.root/('output-'+ID+'.txt')).write_bytes(b'private')
         self.assertEqual(host.prune(),[])
         self.assertFalse((self.root/('output-'+ID+'.txt')).exists())
+        self.assertIn(ID,host.expired_ids())
+        with self.assertRaisesRegex(ValueError,'expired'):
+            host.start(ID,'a'*16)
 
+    def test_repeated_identity_never_launches_second_unit(self):
+        import hashlib
+        command=b'printf once'
+        fingerprint=hashlib.sha256(command).hexdigest()[:16]
+        with patch.object(sys,'stdin',TextIOWrapper(BytesIO(command))), patch.object(host.subprocess,'run',return_value=MagicMock(returncode=0)) as launch:
+            first=host.start(ID,fingerprint)
+            with patch.object(host,'systemd_state',return_value=('active','success')):
+                second=host.start(ID,fingerprint)
+                with self.assertRaisesRegex(ValueError,'already used'):
+                    host.start(ID,'b'*16)
+            self.assertEqual(first['job']['id'],second['job']['id'])
+            self.assertEqual(launch.call_count,2)  # timer check and one systemd-run
 
 if __name__=='__main__':
     unittest.main()

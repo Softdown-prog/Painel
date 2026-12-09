@@ -1,4 +1,4 @@
-import { Component, OnInit, OnDestroy, signal, output } from '@angular/core';
+import { Component, OnInit, OnDestroy, signal, output as angularOutput } from '@angular/core';
 import {confirmedTerminalCommand,validTerminalCommand} from './terminal-command';
 
 const HISTORY_KEY='panel.terminal.ids.v1';
@@ -6,7 +6,7 @@ const ID=/^[a-f0-9]{32}$/;
 class TerminalHttpError extends Error {constructor(readonly status:number){super('HTTP '+status);}}
 
 type SshStatus={enabled:boolean;configured:boolean};
-type Execution={exitCode:number;output:string;truncated:boolean;timedOut:boolean};
+type Execution={exitCode:number|null;output:string;truncated:boolean;timedOut:boolean};
 type TerminalJob={id:string;state:'running'|'completed'|'failed'|'cancelled'|'timed_out';
  startedAt:string;finishedAt:string|null;exitCode:number|null;output:string;
  truncated:boolean;durationMs:number;error:string|null;fingerprint:string};
@@ -32,7 +32,38 @@ export class TerminalComponent implements OnInit,OnDestroy {
   readonly history=signal<string[]>([]);
   readonly confirmedAt=signal<string|null>(null);
   readonly missing=signal(false);
-  readonly sessionExpired=output<void>();
+  readonly expired=signal(false);
+  readonly releasePending=signal(false);
+  readonly lastConfirmed=signal<TerminalJob['state']|null>(null);
+  private static readonly META_KEY='panel.terminal.confirmed.v1';
+  private restoreConfirmation(id:string|null):void{
+    this.confirmedAt.set(null);this.lastConfirmed.set(null);
+    if(!id)return;
+    try{
+      const all=JSON.parse(localStorage.getItem(TerminalComponent.META_KEY)??'{}') as Record<string,{state:TerminalJob['state'];at:string}>;
+      const record=all[id];
+      if(record&&['running','completed','failed','cancelled','timed_out'].includes(record.state)&&Number.isFinite(Date.parse(record.at))){this.confirmedAt.set(record.at);this.lastConfirmed.set(record.state);}
+    }catch{/* Metadata is optional; the original ID remains authoritative. */}
+  }
+  private saveConfirmation(job:TerminalJob,at:string):void{
+    this.lastConfirmed.set(job.state);this.confirmedAt.set(at);
+    try{
+      const all=JSON.parse(localStorage.getItem(TerminalComponent.META_KEY)??'{}') as Record<string,unknown>;
+      all[job.id]={state:job.state,at};
+      const bounded=Object.fromEntries(this.readHistory().filter(id=>Object.hasOwn(all,id)).map(id=>[id,all[id]]));
+      localStorage.setItem(TerminalComponent.META_KEY,JSON.stringify(bounded));
+    }catch{/* Never discard a server-confirmed result due to optional metadata. */}
+  }
+  async releaseMissing():Promise<void>{
+    if(!this.releasePending()||!this.missing()||!this.uncertain()||this.busy())return;
+    const id=this.trackedId();
+    try{const ids=this.readHistory().filter(item=>item!==id);localStorage.setItem(HISTORY_KEY,JSON.stringify(ids));this.history.set(ids);}
+    catch{return;}
+    this.releasePending.set(false);this.jobEpoch++;this.trackedId.set(null);this.job.set(null);this.output.set('');this.result.set(null);this.restoreConfirmation(null);this.missing.set(false);this.expired.set(false);this.command.set('');this.cancel();
+    // A fresh current query still discovers any active job. No POST is issued.
+    await this.pollJob();
+  }
+  readonly sessionExpired=angularOutput<void>();
   readonly stateLabel=(state:TerminalJob['state']):string=>({running:'Em execução',completed:'Concluída',failed:'Finalizada com falha',cancelled:'Cancelada',timed_out:'Tempo limite atingido'})[state];
   private readHistory():string[]{
     const value:unknown=JSON.parse(localStorage.getItem(HISTORY_KEY)??'[]');
@@ -46,13 +77,13 @@ export class TerminalComponent implements OnInit,OnDestroy {
   async selectHistory(event:Event):Promise<void>{
     const target=event.target;
     if(!(target instanceof HTMLSelectElement)||!ID.test(target.value)||this.busy()||this.stopping()||this.uncertain()||this.job()?.state==='running')return;
-    this.jobEpoch++;this.job.set(null);this.result.set(null);this.output.set('');this.confirmedAt.set(null);
+    this.jobEpoch++;this.job.set(null);this.result.set(null);this.output.set('');this.restoreConfirmation(target.value);this.expired.set(false);this.missing.set(false);
     this.trackedId.set(target.value);this.uncertain.set(true);await this.pollJob();
   }
   private communicationLost():void{
     this.uncertain.set(true);this.stopPending.set(false);
-    const job=this.job(),at=this.confirmedAt();
-    this.error.set('Sem conexão com o Painel. Último estado confirmado: '+(job&&at?this.stateLabel(job.state)+' às '+at:'nenhum; envio ou execução não confirmados.'));
+    const state=this.lastConfirmed(),at=this.confirmedAt();
+    this.error.set('Sem conexão com o Painel. Último estado confirmado: '+(state&&at?this.stateLabel(state)+' às '+at:'nenhum; envio ou execução não confirmados.'));
   }
   readonly error=signal('');
   readonly executedAt=signal<string|null>(null);
@@ -60,7 +91,7 @@ export class TerminalComponent implements OnInit,OnDestroy {
   private destroyed=false;
   readonly snippets=['uname -a','df -h /','free -h','docker ps --format "{{.Names}}: {{.Status}}"'];
   ngOnInit():void {
-    try{const ids=this.readHistory();this.history.set(ids);this.trackedId.set(ids[0]??null);if(ids.length)this.uncertain.set(true);}
+    try{const ids=this.readHistory();this.history.set(ids);this.trackedId.set(ids[0]??null);this.restoreConfirmation(ids[0]??null);if(ids.length)this.uncertain.set(true);}
     catch{this.uncertain.set(true);this.error.set('Histórico indisponível. A execução fica bloqueada até validar a recuperação.');}
     this.polling=setInterval(()=>{if(!this.busy()&&!this.destroyed&&(this.uncertain()||this.job()?.state==='running')){if(this.status()?.configured)void this.pollJob();else void this.refresh();}},2000);
     void this.refresh();
@@ -82,7 +113,7 @@ export class TerminalComponent implements OnInit,OnDestroy {
     const response=await fetch('/api'+path,{method,credentials:'same-origin',
       cache:'no-store',redirect:'error',signal:AbortSignal.timeout(25000),headers:data?{'content-type':'application/json'}:{accept:'application/json'},
       ...(data?{body:JSON.stringify(data)}:{})});
-    if(response.status===401){this.sessionExpired.emit();throw new TerminalHttpError(401);}
+    if(response.status===401){if(!this.destroyed)this.sessionExpired.emit();throw new TerminalHttpError(401);}
     if(!response.ok)throw new TerminalHttpError(response.status);
     let json:unknown;
     try{json=await response.json();}catch{throw Error('Resposta JSON inválida da VPS.');}
@@ -99,7 +130,7 @@ export class TerminalComponent implements OnInit,OnDestroy {
       this.status.set(status);
       if(!status.enabled||!status.configured)this.cancel();
       else await this.pollJob();
-    }catch(e){if(!this.destroyed){this.status.set(null);this.cancel();this.communicationLost();}}
+    }catch{if(!this.destroyed){this.status.set(null);this.cancel();this.communicationLost();}}
     finally{this.checking.set(false);}
   }
   choose(value:string):void {
@@ -142,7 +173,7 @@ export class TerminalComponent implements OnInit,OnDestroy {
     const id=crypto.randomUUID().replace(/-/g,'');
     try{this.remember(id);}catch{this.cancel();this.error.set('Não foi possível guardar o identificador. Nenhum comando enviado.');return;}
     this.cancel();
-    this.job.set(null);this.confirmedAt.set(null);this.missing.set(false);
+    this.job.set(null);this.restoreConfirmation(null);this.missing.set(false);this.expired.set(false);
     this.jobEpoch++; // Invalidate any GET started before this command.
     this.busy.set(true);this.error.set('');
     this.result.set(null);this.output.set('');this.copyFeedback.set('idle');
@@ -156,7 +187,7 @@ export class TerminalComponent implements OnInit,OnDestroy {
     finally{this.busy.set(false);}
   }
   async pollJob():Promise<void>{
-    if(this.destroyed||this.busy()||!this.status()?.configured)return;
+    if(this.destroyed||this.busy()||this.stopping()||!this.status()?.configured)return;
     const epoch=this.jobEpoch;
     if(this.pollInFlightEpoch===epoch)return; // One poll per generation.
     this.pollInFlightEpoch=epoch;
@@ -168,7 +199,7 @@ export class TerminalComponent implements OnInit,OnDestroy {
         if(id&&response.job.id!==id)throw Error('Identificador divergente.');
         if(!id)this.remember(response.job.id);
         this.applyJob(response.job);
-        this.missing.set(false);this.uncertain.set(false);this.error.set('');
+        this.missing.set(false);this.expired.set(false);this.releasePending.set(false);this.uncertain.set(false);this.error.set('');
       }else if(id){
         this.markMissing();
       }else{
@@ -178,7 +209,9 @@ export class TerminalComponent implements OnInit,OnDestroy {
       }
     }catch(e){
       if(!this.destroyed&&epoch===this.jobEpoch){
-        if(e instanceof TerminalHttpError&&e.status===404&&this.trackedId())this.markMissing();
+        if(e instanceof TerminalHttpError&&e.status===410&&this.trackedId()){
+          this.job.set(null);this.result.set(null);this.output.set('');this.expired.set(true);this.missing.set(false);this.uncertain.set(false);this.releasePending.set(false);this.error.set('Tarefa expirada. A retenção do servidor terminou; a saída não está mais disponível.');
+        }else if(e instanceof TerminalHttpError&&e.status===404&&this.trackedId())this.markMissing();
         else this.communicationLost();
       }
     }finally{
@@ -186,7 +219,7 @@ export class TerminalComponent implements OnInit,OnDestroy {
     }
   }
   private markMissing():void{
-    this.missing.set(true);this.uncertain.set(true);this.stopPending.set(false);
+    this.missing.set(true);this.expired.set(false);this.uncertain.set(true);this.stopPending.set(false);
     this.error.set('Tarefa não localizada (pode ter expirado ou não ter sido recebida). A execução não pode ser confirmada. Não reenvie o comando sem verificar a VPS.');
   }
   private applyJob(job:TerminalJob):void{
@@ -196,12 +229,12 @@ export class TerminalComponent implements OnInit,OnDestroy {
       !Number.isFinite(job.durationMs)||typeof job.startedAt!=='string')
       throw Error('Estado da tarefa SSH inválido.');
     if(this.job()?.id!==job.id||this.output()!==job.output)this.copyFeedback.set('idle');
-    this.job.set(job);this.confirmedAt.set(new Date().toISOString());
+    this.job.set(job);this.saveConfirmation(job,new Date().toISOString());
     if(job.state!=='running')this.stopPending.set(false);
     this.output.set(job.output);
     this.executedAt.set(job.startedAt);
     if(job.state==='running')this.result.set(null);
-    else this.result.set({exitCode:job.exitCode??-1,output:job.output,
+    else this.result.set({exitCode:job.exitCode,output:job.output,
       truncated:job.truncated,timedOut:job.state==='timed_out'});
   }
   requestStop():void{
@@ -237,5 +270,4 @@ export class TerminalComponent implements OnInit,OnDestroy {
       if(!this.destroyed&&this.job()?.id===jobId&&this.output()===value)this.copyFeedback.set('failed');
     }
   }
-  private message(e:unknown):string {return e instanceof Error?e.message:'Falha na consulta do terminal.';}
 }
