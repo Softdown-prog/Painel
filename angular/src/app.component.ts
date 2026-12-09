@@ -18,7 +18,7 @@ import { validAppSlug } from './apps-policy';
 import {parseOverview,parseInventory,capacityAlerts,readingFresh,type HostOverview,type HostInventory} from './overview-state';
 import {filterInventory,inventoryProjects,type InventoryStatusFilter} from './inventory-view';
 import {parseAdminSession,expiredProtectedSession,maySubmitAdminLogin,type AdminSession} from './session-state';
-import {readPanelApiObject} from './api-response';
+import {readPanelApiObject,sessionHttpFailure} from './api-response';
 
 @Component({
   selector: 'panel-app',
@@ -35,6 +35,7 @@ export class AppComponent implements OnInit,OnDestroy {
   @ViewChild('menuTrigger') menuTrigger?:ElementRef<HTMLButtonElement>;
   @ViewChild('pageTitle') pageTitle?:ElementRef<HTMLHeadingElement>;
   readonly session = signal<AdminSession | null>(null);
+  readonly resumeAvailable=signal(false);
   readonly overview = signal<HostOverview | null>(null);
   readonly inventory = signal<HostInventory | null>(null);
   readonly overviewIssue=signal('');
@@ -232,7 +233,8 @@ export class AppComponent implements OnInit,OnDestroy {
     // The VPS web gateway keeps x-panel-edge-key only on the server. Never store it here.
     const response = await fetch('/api' + path, {
       method, ...(payload ? {headers: {'content-type':'application/json'},body:JSON.stringify(payload)} : {}),
-      credentials: 'same-origin', redirect: 'error', cache: 'no-store'
+      credentials: 'same-origin', redirect: 'error', cache: 'no-store',
+      ...(path==='/session'?{signal:AbortSignal.timeout(50000)}:{})
     });
     if(expiredProtectedSession(response.status,path)){
       if(this.signedIn())this.lockSession('Sessão administrativa expirada. Faça login novamente.');
@@ -240,6 +242,7 @@ export class AppComponent implements OnInit,OnDestroy {
     }
     const data = await readPanelApiObject(response);
     if (!response.ok) {
+      if(path==='/session')throw Error(sessionHttpFailure(response.status,data));
       const obj = data as {error?: unknown};
       throw new Error(typeof obj.error === 'string' ? obj.error : 'A API não respondeu (HTTP ' + response.status + ').');
     }
@@ -250,6 +253,7 @@ export class AppComponent implements OnInit,OnDestroy {
     this.authEpoch++;
     this.sessionCheckId++;
     this.session.set({authenticated:false,setupRequired:false});
+    this.resumeAvailable.set(false);
     this.clearReadings();
     this.passwordVisible.set(false);
     this.password.set('');
@@ -270,16 +274,17 @@ export class AppComponent implements OnInit,OnDestroy {
         if(this.signedIn())this.lockSession('Sessão administrativa encerrada. Faça login novamente.');
         else this.clearReadings();
         this.session.set(session);
+        this.resumeAvailable.set(false);
         return false;
       }
       this.session.set(session);
+      this.resumeAvailable.set(TerminalComponent.hasStoredTask());
       this.error.set('');
       return true;
     }catch(error){
       if(epoch===this.authEpoch&&checkId===this.sessionCheckId&&!this.destroyed){
-        const reason=this.signedIn()
-          ? 'Não foi possível revalidar a sessão. A área administrativa foi bloqueada até nova confirmação.'
-          : this.message(error);
+        // Transport errors do not establish that a session or SSH task ended.
+        const reason='API indisponível — sessão não confirmada. '+this.message(error)+' A área administrativa foi bloqueada até nova confirmação.';
         this.lockSession(reason);
         this.session.set(null);
       }
@@ -288,6 +293,21 @@ export class AppComponent implements OnInit,OnDestroy {
       if(checkId===this.sessionCheckId||this.destroyed||!this.signedIn())
         this.sessionChecking.set(false);
     }
+  }
+
+  async verifySession():Promise<void>{
+    if(await this.checkSession()&&(this.page()==='overview'||this.page()==='containers'))await this.refresh();
+  }
+
+  resumeLastTask():void{
+    if(!this.signedIn()||!TerminalComponent.hasStoredTask())return;
+    this.selectPage('terminal');
+  }
+
+  async terminalSessionExpired():Promise<void>{
+    if(!this.signedIn())return;
+    this.lockSession('Sessão administrativa expirada. Faça login novamente.');
+    await this.verifySession();
   }
 
   private clearReadings():void{
@@ -425,6 +445,7 @@ export class AppComponent implements OnInit,OnDestroy {
   }
 
   selectPage(page: 'overview' | 'containers' | 'deployments' | 'apps' | 'projects' | 'terminal' | 'agents' | 'revisions' | 'database' | 'domains' | 'traffic' | 'secrets' | 'settings' | 'infrastructure'): void {
+    if(this.signedIn())this.resumeAvailable.set(TerminalComponent.hasStoredTask());
     this.page.set(page);
     this.menuOpen.set(false);
     if (window.location.hash !== '#' + page) window.location.hash = page;

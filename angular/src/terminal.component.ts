@@ -65,6 +65,12 @@ export class TerminalComponent implements OnInit,OnDestroy {
   }
   readonly sessionExpired=angularOutput<void>();
   readonly stateLabel=(state:TerminalJob['state']):string=>({running:'Em execução',completed:'Concluída',failed:'Finalizada com falha',cancelled:'Cancelada',timed_out:'Tempo limite atingido'})[state];
+  static hasStoredTask():boolean{
+    try{
+      const value:unknown=JSON.parse(localStorage.getItem(HISTORY_KEY)??'[]');
+      return Array.isArray(value)&&value.some(id=>typeof id==='string'&&ID.test(id));
+    }catch{return false;}
+  }
   private readHistory():string[]{
     const value:unknown=JSON.parse(localStorage.getItem(HISTORY_KEY)??'[]');
     return Array.isArray(value)?value.filter((id):id is string=>typeof id==='string'&&ID.test(id)).slice(0,12):[];

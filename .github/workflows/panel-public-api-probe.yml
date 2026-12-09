@@ -1,5 +1,10 @@
 name: Probe public Panel API session (read-only)
 on:
+  push:
+    branches: [main]
+    paths:
+      - 'scripts/probe-public-panel-session.mjs'
+      - '.github/workflows/panel-public-api-probe.yml'
   pull_request:
     paths:
       - 'scripts/probe-public-panel-session.mjs'

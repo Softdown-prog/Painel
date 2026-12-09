@@ -25,3 +25,20 @@ export async function readPanelApiObject(response: Response): Promise<Record<str
   }
   return value as Record<string, unknown>;
 }
+
+/** Never infer logout from a non-success response on the session route. The
+ * actual VPS API returns HTTP 200 with explicit authentication booleans. */
+export function sessionHttpFailure(status:number,data:Record<string,unknown>):string{
+ const messages:Record<string,string>={
+  EDGE_NOT_CONFIGURED:'Configuração de conexão do Pages ausente ou inválida.',
+  UPSTREAM_ACCESS:'A conexão privada não foi autorizada; confira Cloudflare Access e as credenciais da integração.',
+  UPSTREAM_TIMEOUT:'A resposta da origem excedeu o prazo; a etapa exata ainda não foi confirmada.',
+  UPSTREAM_UNAVAILABLE:'A origem não respondeu corretamente; ainda não se sabe se a falha está no encaminhamento ou na API.',
+  UPSTREAM_INVALID_RESPONSE:'A origem respondeu fora do contrato JSON da API.',
+  API_UNAVAILABLE:'O gateway web da VPS não conseguiu alcançar a API interna.'
+ };
+ const code=typeof data['code']==='string'&&Object.hasOwn(messages,data['code'])?data['code']:null;
+ const upstream=data['upstreamStatus'];
+ return 'Consulta /api/session falhou (HTTP '+status+'). '+(code?messages[code]+' Código: '+code+'.':'A resposta não confirmou o estado da sessão.')+
+  (typeof upstream==='number'&&Number.isInteger(upstream)&&upstream>=100&&upstream<=599?' HTTP da origem: '+upstream+'.':'');
+}

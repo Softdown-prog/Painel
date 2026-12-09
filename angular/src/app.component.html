@@ -64,8 +64,8 @@
             <p role="alert">A saída ainda não foi confirmada pela VPS. Não deixe o dispositivo sem tentar novamente.</p>
             <button type="button" class="secondary" (click)="retryLogout()">Tentar encerrar sessão novamente</button>
           } @else if (!session()) {
-            <p>O estado da sessão não pôde ser confirmado. Verifique a conexão com a API antes de usar o painel.</p>
-            <button type="button" class="secondary" [disabled]="sessionChecking() || logoutUnconfirmed()" (click)="checkSession()">{{sessionChecking() ? 'Verificando…' : 'Verificar sessão'}}</button>
+            <p><strong>API indisponível — sessão não confirmada.</strong> Isso não confirma que a sessão expirou nem que uma tarefa terminou. Verifique a sessão novamente. Nenhum comando será reenviado.</p>
+            <button type="button" class="secondary" [disabled]="sessionChecking() || logoutUnconfirmed()" (click)="verifySession()">{{sessionChecking() ? 'Verificando…' : 'Verificar sessão'}}</button>
           } @else if (session()?.setupRequired) {
             <p>O administrador ainda não foi configurado. Utilize o código inicial guardado exclusivamente na VPS para criar a senha de acesso.</p>
             <form (submit)="prepareSetup($event)" autocomplete="off">
@@ -93,7 +93,7 @@
               </div>
             }
           } @else {
-            <p>Use suas credenciais existentes. A senha não fica armazenada no Angular.</p>
+            <p>Sem sessão administrativa ativa. Entre com suas credenciais existentes. A senha não fica armazenada no Angular.</p>
             <form (submit)="login($event)">
               <label>Usuário<input [value]="username()" (input)="username.set($any($event.target).value)" autocomplete="username" required [disabled]="!loginAllowed()"></label>
               <div class="login-password">
@@ -114,6 +114,13 @@
           }
         </section>
       } @else {
+        @if(resumeAvailable()&&page()!=='terminal'){
+          <section class="panel" aria-label="Recuperação de tarefas">
+            <h2>Retomar última tarefa</h2>
+            <p>Consulte a tarefa SSH registrada neste navegador. O Terminal recupera o identificador original sem reenviar o comando.</p>
+            <button type="button" class="primary" (click)="resumeLastTask()">Retomar última tarefa</button>
+          </section>
+        }
         <panel-task-navigation [currentPage]="page()" />
         @if (page() === 'overview') {
           <div class="metrics">
@@ -216,7 +223,7 @@
         } @else if (page() === 'projects') {
           <panel-github-projects />
         } @else if (page() === 'terminal') {
-          <panel-vps-terminal (sessionExpired)="checkSession()" />
+          <panel-vps-terminal (sessionExpired)="terminalSessionExpired()" />
         } @else if (page() === 'agents') {
           <panel-agents />
         } @else if (page() === 'revisions') {

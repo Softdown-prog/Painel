@@ -250,3 +250,72 @@ test('recupera após fechar a aba, autenticar novamente e receber 410',async({co
  await expect(reopened.getByText('saída final')).toHaveCount(0);
  expect(posts).toBe(1);
 });
+
+
+test('502 na sessão bloqueia dados e recupera a tarefa original após recarregar, sem nova execução',async({page})=>{
+ const {TerminalJobManager,handleSshTerminalJobRoute}=await import('../../server/terminal-jobs.ts');
+ const {execFile}=await import('node:child_process');
+ const {promisify}=await import('node:util');
+ const run=promisify(execFile);
+ const command='printf tarefa-original';
+ let idSent,posts=0,executions=0,sessionOffline=false,authenticated=true;
+ let release;
+ const gate=new Promise(resolve=>{release=resolve;});
+ const requests=[];
+ const manager=new TerminalJobManager(async(cmd,onData)=>{
+  expect(cmd).toBe(command);executions++;
+  const {stdout}=await run('printf',['%s','tarefa-original']);
+  onData(stdout);await gate;return 0;
+ });
+ await page.route('**/api/**',async route=>{
+  const req=route.request(),path=new URL(req.url()).pathname.slice(4),method=req.method();
+  requests.push({path,method});let status=200,body;
+  if(path==='/session'){
+   if(sessionOffline){status=502;body={code:'UPSTREAM_UNAVAILABLE',error:'gateway',upstreamStatus:502};}
+   else body={authenticated,setupRequired:false};
+  }else if(!authenticated||sessionOffline){status=401;body={error:'Sessão necessária'};}
+  else if(path==='/terminal/ssh/status')body={enabled:true,configured:true};
+  else if(path.startsWith('/terminal/ssh/jobs')){
+   if(path==='/terminal/ssh/jobs'&&method==='POST'){posts++;idSent=req.postDataJSON().requestId;}
+   await handleSshTerminalJobRoute({url:path,method},{},{manager,enabled:true,configured:true,
+    body:async()=>req.postDataJSON(),send:(_res,code,data)=>{status=code;body=data;}});
+  }else{status=503;body={error:'Fixture sem métricas'};}
+  await route.fulfill({status,contentType:'application/json',body:JSON.stringify(body)});
+ });
+ try{
+  await page.goto('/angular/#terminal');
+  await expect(page.getByText('Terminal SSH habilitado e configurado')).toBeVisible();
+  await page.locator('#sshCommand').fill(command);
+  await page.getByRole('button',{name:'Preparar execução'}).click();
+  await page.getByRole('button',{name:'Confirmar execução'}).click();
+  await expect(page.getByRole('region',{name:'Acompanhamento da tarefa SSH'})).toContainText(idSent||'Em execução');
+  await expect(page.getByRole('region',{name:'Saída parcial do terminal'})).toContainText('tarefa-original',{timeout:10000});
+  sessionOffline=true;
+  await page.reload();
+  await expect(page.getByRole('alert')).toContainText('API indisponível — sessão não confirmada');
+  await expect(page.getByRole('alert')).toContainText('UPSTREAM_UNAVAILABLE');
+  await expect(page.locator('panel-vps-terminal')).toHaveCount(0);
+  await expect(page.getByText(idSent,{exact:true})).toHaveCount(0);
+  await expect(page.getByText('tarefa-original',{exact:true})).toHaveCount(0);
+  await expect(page.getByRole('button',{name:'Retomar última tarefa'})).toHaveCount(0);
+  await expect(page.locator('#login-password')).toHaveCount(0);
+  const before=requests.filter(x=>x.path.startsWith('/terminal/')).length;
+  await page.getByRole('button',{name:'Verificar sessão'}).click();
+  await expect(page.getByRole('alert')).toContainText('HTTP 502');
+  await expect(page.getByRole('button',{name:'Verificar sessão'})).toBeEnabled();
+  expect(requests.filter(x=>x.path.startsWith('/terminal/'))).toHaveLength(before);
+  release();sessionOffline=false;
+  await page.getByRole('button',{name:'Verificar sessão'}).click();
+  await expect(page.getByRole('button',{name:'Retomar última tarefa'})).toBeEnabled();
+  await page.getByRole('button',{name:'Retomar última tarefa'}).click();
+  await expect(page.getByRole('region',{name:'Resultado do terminal'})).toContainText('tarefa-original');
+  await expect(page.getByRole('region',{name:'Acompanhamento da tarefa SSH'})).toContainText(idSent);
+  expect(requests.some(x=>x.method==='GET'&&x.path==='/terminal/ssh/jobs/'+idSent)).toBe(true);
+  expect(posts).toBe(1);expect(executions).toBe(1);
+  authenticated=false;await page.reload();
+  await expect(page.locator('#login-password')).toBeVisible();
+  await expect(page.getByRole('button',{name:'Retomar última tarefa'})).toHaveCount(0);
+  await expect(page.locator('panel-vps-terminal')).toHaveCount(0);
+  expect(posts).toBe(1);
+ }finally{release();}
+});

@@ -8,6 +8,9 @@
     @else if(status()?.enabled && status()?.configured){<span class="good">●</span> Terminal SSH habilitado e configurado}
     @else {<span class="warn">●</span> Terminal SSH indisponível na configuração do servidor}
   </p>
+  @if(trackedId()&&trackedId()===history()[0]){
+    <button type="button" (click)="refresh()" [disabled]="checking()||busy()||stopping()">Retomar última tarefa</button>
+  }
   @if(history().length){<label for="terminalHistory">Execuções recentes (identificadores)</label>
     <select id="terminalHistory" [value]="trackedId()??''" (change)="selectHistory($event)" [disabled]="busy()||stopping()||uncertain()||job()?.state==='running'">
       @for(id of history();track id){<option [value]="id">{{id}}</option>}
