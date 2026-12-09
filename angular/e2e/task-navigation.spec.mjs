@@ -40,6 +40,7 @@ test('task navigation remains usable on a narrow mobile viewport',async({page})=
  await tools.getByRole('searchbox').fill('sem-correspondencia');
  await expect(tools.getByText('Nenhuma ferramenta corresponde', {exact:false})).toBeVisible();
  await tools.getByRole('button',{name:'Limpar busca'}).click();
+ await tools.getByRole('button',{name:'Mostrar todas as ferramentas'}).click();
  await expect(tools.getByRole('link',{name:'Consultar PostgreSQL'})).toBeVisible();
  expect(await page.evaluate(()=>document.documentElement.scrollWidth<=window.innerWidth)).toBe(true);
 });

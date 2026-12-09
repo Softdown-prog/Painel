@@ -13,3 +13,5 @@ article a{display:flex;align-items:center;min-height:44px;color:#c7b6ff;font-wei
 article a[aria-current=page]{color:#f3edff}
 article small{color:#a7afc1;line-height:1.5;display:block}
 a:focus-visible,summary:focus-visible,button:focus-visible,input:focus-visible{outline:3px solid #a88cff;outline-offset:2px}
+
+.show-all{margin-top:12px}
