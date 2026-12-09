@@ -114,6 +114,7 @@
           }
         </section>
       } @else {
+        <panel-task-navigation [currentPage]="page()" />
         @if (page() === 'overview') {
           <div class="metrics">
             <article class="metric"><span>Containers em execução</span><strong>{{overview()?.containerSummary?.available ? (overview()?.containerSummary?.running ?? '—') : 'Indisponível'}}</strong><small>Total: {{overview()?.containerSummary?.total ?? '—'}}</small></article>

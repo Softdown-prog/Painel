@@ -1,4 +1,5 @@
 import { Component, ElementRef, HostListener, OnInit, OnDestroy, ViewChild, computed, signal } from '@angular/core';
+import { TaskNavigationComponent } from './task-navigation.component';
 import { DeploymentsComponent } from './deployments.component';
 import { AppsComponent } from './apps.component';
 import { GithubProjectsComponent } from './github-projects.component';
@@ -22,7 +23,7 @@ import {readPanelApiObject} from './api-response';
 @Component({
   selector: 'panel-app',
   standalone: true,
-  imports: [DeploymentsComponent, AppsComponent, GithubProjectsComponent, TerminalComponent, AgentsComponent, RevisionsComponent, PostgresComponent, DomainsComponent, TrafficComponent, SecretsComponent, SettingsComponent, LegacyServicesComponent, SiteDetailComponent, InfrastructureComponent],
+  imports: [TaskNavigationComponent, DeploymentsComponent, AppsComponent, GithubProjectsComponent, TerminalComponent, AgentsComponent, RevisionsComponent, PostgresComponent, DomainsComponent, TrafficComponent, SecretsComponent, SettingsComponent, LegacyServicesComponent, SiteDetailComponent, InfrastructureComponent],
   templateUrl: './app.component.html',
   styleUrl: './app.component.css'
 })

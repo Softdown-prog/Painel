@@ -1,0 +1,23 @@
+<details class="task-navigation" [open]="currentPage()==='overview'">
+ <summary>O que você quer fazer?</summary>
+ <section aria-label="Encontrar ferramentas do Painel">
+  <p>Localize uma tarefa pelo objetivo, sem precisar conhecer o menu. Os atalhos apenas abrem a tela; nenhum comando é executado.</p>
+  <div class="task-search">
+   <label for="panelTaskSearch">Buscar tarefa ou ferramenta</label>
+   <input id="panelTaskSearch" type="search" maxlength="120" autocomplete="off" placeholder="Ex.: erro 502, memória, PostgreSQL" [value]="query()" (input)="search($event)">
+   @if(query()){<button type="button" (click)="query.set('')">Limpar busca</button>}
+  </div>
+  <p class="task-count" role="status">{{tasks().length}} {{tasks().length===1?'ferramenta encontrada':'ferramentas encontradas'}}</p>
+  @if(!tasks().length){<p>Nenhuma ferramenta corresponde à busca. Tente um termo mais curto, como terminal ou GitHub.</p>}
+  <nav class="task-grid" aria-label="Atalhos por objetivo">
+   @for(task of visibleTasks();track task.route){
+    <article>
+     <a [href]="'#'+task.route" [attr.aria-current]="currentPage()===task.route?'page':null">{{task.label}}</a>
+     <p>{{task.description}}</p>
+     <small>Próximo passo: {{task.next}}</small>
+    </article>
+   }
+  </nav>
+  @if(!query().trim()){<button class="show-all" type="button" [attr.aria-expanded]="showAll()" (click)="showAll.set(!showAll())">{{showAll()?'Mostrar principais ferramentas':'Mostrar todas as ferramentas'}}</button>}
+ </section>
+</details>

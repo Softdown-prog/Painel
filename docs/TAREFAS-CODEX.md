@@ -1,3 +1,7 @@
+### 2026-12-09 — Navegação por objetivo para operadores e agentes
+
+**Base:** `c5de91dec317` (PR #211 integrado, Console CI e workflows de publicação concluídos com sucesso). **Código criado:** `e36fd02d1b7d` e ajustes seguintes nesta branch: catálogo de atalhos autenticados, busca por objetivo e sinônimos em português, links diretos para 14 áreas existentes, orientação de próximo passo, testes unitários e Playwright desktop/mobile. Não cria permissões, comandos, API ou supervisor. **CI desta alteração:** pendente. **Frontend publicado:** não confirmado para esta alteração. **VPS:** nenhuma intervenção manual; homologação com Dot real pendente. Próximas prioridades: links de retomada por ID com autorização, diagnóstico de falhas e recibos copiáveis sem segredos, validar fluxos reais com o Dot antes de automatizar mutações.
+
 ### 2026-12-09 — Verificações do Terrania e A7 em Publicações
 
 **Código criado:** `2063868`, sobre `d4770bb3f71a`. A seção existente no fim da **Visão geral** e na aba **Publicações** usa o cadastro e as rotas de consulta GitHub. Terrania e A7 passam a aparecer na leitura por padrão. Vínculos cadastrados continuam valendo e o despacho exige cadastro explícito.

@@ -50,3 +50,7 @@ A lista de implementação para o Codex está em [TAREFAS-CODEX.md](TAREFAS-CODE
 ## Princípio para as próximas versões
 
 A primeira tela mostra: **o que quero fazer?**, **quais dados preciso preencher?** e **isso já está no ar ou falta algo?**. Os detalhes internos (Docker, Caddy, GHCR, DNS-01, redes e comandos) ficam em **Avançado**, com explicação clara. Nenhum botão deve declarar publicado ou ativo sem confirmação real do servidor e de uma verificação externa.
+
+## Navegação por objetivo (operadores e agentes)
+
+Na Visão geral, abra **O que você quer fazer?** e busque por termos como `erro 502`, `memória`, `PostgreSQL` ou `GitHub`. Quatro atalhos principais aparecem inicialmente; a opção **Mostrar todas as ferramentas** amplia o catálogo. Cada resultado informa o destino, o próximo passo e um link para a área existente. Nas outras páginas, o mesmo guia pode ser expandido. Os links só navegam; nenhum comando ou publicação é disparado. A autenticação administrativa e as confirmações existentes continuam obrigatórias. Após um 502 no Terminal, consulte a mesma tarefa em vez de executar outra vez.
