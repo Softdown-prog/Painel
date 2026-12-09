@@ -172,8 +172,8 @@ export class TerminalComponent implements OnInit,OnDestroy {
     // Reserve and persist the identity BEFORE the first and only POST.
     const id=crypto.randomUUID().replace(/-/g,'');
     try{this.remember(id);}catch{this.cancel();this.error.set('Não foi possível guardar o identificador. Nenhum comando enviado.');return;}
-    this.cancel();
     this.job.set(null);this.restoreConfirmation(null);this.missing.set(false);this.expired.set(false);
+    this.cancel();
     this.jobEpoch++; // Invalidate any GET started before this command.
     this.busy.set(true);this.error.set('');
     this.result.set(null);this.output.set('');this.copyFeedback.set('idle');

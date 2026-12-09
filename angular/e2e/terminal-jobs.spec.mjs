@@ -192,6 +192,12 @@ test('502 após POST, recarga e recuperação pelo mesmo ID sem reenviar',async(
  await expect(page.getByRole('region',{name:'Resultado do terminal'})).toContainText('saída recuperada',{timeout:10000});
  expect(posts).toBe(1);
  expect(await page.evaluate(()=>localStorage.getItem('panel.terminal.ids.v1'))).toBe(JSON.stringify([idSent]));
+ const persisted=await page.evaluate(()=>JSON.parse(localStorage.getItem('panel.terminal.confirmed.v1')));
+ expect(Object.keys(persisted)).toEqual([idSent]);
+ expect(Object.keys(persisted[idSent]).sort()).toEqual(['at','state']);
+ expect(persisted[idSent].state).toBe('completed');
+ expect(JSON.stringify(persisted)).not.toContain('saída recuperada');
+ expect(JSON.stringify(persisted)).not.toContain('printf teste');
 });
 
 
