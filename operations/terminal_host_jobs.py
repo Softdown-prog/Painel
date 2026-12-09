@@ -376,6 +376,8 @@ def cancel(job_id):
     if data is None:
         return {'notFound':True}
     data=reconcile(data)
+    if data.get('stateConfirmed') is False:
+        return {'job':public(data)}
     if data['state']=='running':
         data['cancelRequested']=True
         save(data)

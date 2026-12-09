@@ -69,3 +69,14 @@ test('source sends script over SSH stdin, not command line or journald',()=>{
  assert.match(host,/--property=RuntimeMaxSec=1800/);
  assert.doesNotMatch(host,/shell=True/);
 });
+
+test('history receipt lookup does not return unfiltered output or error',async()=>{
+ const receipt={id,state:'completed',confirmedAt:'2026-12-09T00:00:20Z',startedAt:job.startedAt,
+  finishedAt:'2026-12-09T00:00:20Z',exitCode:0,output:'OK',outputOmitted:true,truncated:false,retentionSeconds:3600,retentionMaxJobs:12};
+ const hostJob={...job,state:'completed',finishedAt:receipt.finishedAt,exitCode:0,output:'OK\nFAKE_SECRET',error:'private diagnostic',receipt};
+ const manager=new PersistentTerminalJobManager(async()=>({job:hostJob}));
+ let actual;
+ await handleSshTerminalJobRoute({url:'/terminal/ssh/jobs/'+id+'?receipt=1',method:'GET'},{},{manager,enabled:true,configured:true,body:async()=>({}),send:(_res,status,data)=>{actual={status,data};}});
+ assert.equal(actual.status,200);assert.deepEqual(actual.data.job.receipt,receipt);
+ assert.equal(actual.data.job.output,'OK');assert.doesNotMatch(JSON.stringify(actual),/FAKE_SECRET|private diagnostic/);
+});

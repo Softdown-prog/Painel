@@ -116,7 +116,7 @@ export class TerminalComponent implements OnInit,OnDestroy {
     this.viewedJob.set(null);this.historyError.set('');this.historyCopy.set('idle');
     this.historyLoading.set(true);
     try{
-      const response=await this.api<{job:TerminalJob|null}>('/terminal/ssh/jobs/'+id,'GET',undefined,
+      const response=await this.api<{job:TerminalJob|null}>('/terminal/ssh/jobs/'+id+'?receipt=1','GET',undefined,
         AbortSignal.any([controller.signal,AbortSignal.timeout(25000)]));
       if(this.destroyed||epoch!==this.historyEpoch)return;
       if(!response.job){this.historyError.set('Tarefa do histórico não localizada. A retenção não foi confirmada.');return;}
@@ -326,7 +326,7 @@ export class TerminalComponent implements OnInit,OnDestroy {
     this.stopping.set(true);this.error.set('');
     try{
       const response=await this.api<{job:TerminalJob}>('/terminal/ssh/jobs/'+job.id+'/cancel','POST');
-      if(!this.destroyed){if(response.job?.id!==job.id)throw Error('Identificador divergente.');this.applyJob(response.job);}
+      if(!this.destroyed){if(response.job?.id!==job.id)throw Error('Identificador divergente.');this.applyJob(response.job);if(response.job.stateConfirmed===false)this.communicationLost();}
     }catch(error){if(!this.destroyed)this.communicationLost(error);}
     finally{this.stopping.set(false);}
   }

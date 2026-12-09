@@ -370,3 +370,67 @@ test('histórico somente leitura não substitui o ID pendente 404 nem libera nov
  expect(requests.filter(x=>x.method==='POST')).toHaveLength(0);
  expect(requests.some(x=>x.method==='GET'&&x.path==='/terminal/ssh/jobs/'+older)).toBe(true);
 });
+
+test('recibo real no disco do supervisor recupera saída após 502 e fechamento da aba com uma execução',async({context,page})=>{
+ const {PersistentTerminalJobManager}=await import('../../server/terminal-persistent.ts');
+ const {handleSshTerminalJobRoute}=await import('../../server/terminal-jobs.ts');
+ const {execFile}=await import('node:child_process');
+ const {promisify}=await import('node:util');
+ const {mkdtemp,readFile,rm}=await import('node:fs/promises');
+ const {tmpdir}=await import('node:os');
+ const {join}=await import('node:path');
+ const {fileURLToPath}=await import('node:url');
+ const directory=await mkdtemp(join(tmpdir(),'panel-receipt-'));
+ const fixture=fileURLToPath(new URL('./fixtures/terminal-host-fixture.py',import.meta.url));
+ const source=fileURLToPath(new URL('../../operations/terminal_host_jobs.py',import.meta.url));
+ const command='printf "recibo-ok\\nFAKE_SECRET_DO_NOT_PERSIST\\n"; printf x >> contador';
+ let idSent,posts=0,offline=false,authenticated=true;
+ const call=async(action,id='-')=>JSON.parse((await promisify(execFile)('python3',[fixture,source,directory,action,id],{cwd:directory,timeout:10000})).stdout);
+ let manager=new PersistentTerminalJobManager(async(action,id,cmd)=>{
+  if(action==='start')expect(cmd).toBe(command);
+  return call(action,id);
+ });
+ await context.route('**/api/**',async route=>{
+  const req=route.request(),path=new URL(req.url()).pathname.slice(4),method=req.method();
+  let status=200,body;
+  if(path==='/session')body={authenticated,setupRequired:false};
+  else if(!authenticated){status=401;body={error:'Sessão necessária'};}
+  else if(path==='/terminal/ssh/status')body={enabled:true,configured:true};
+  else if(path.startsWith('/terminal/ssh/jobs')){
+   if(method==='POST'){posts++;idSent=req.postDataJSON().requestId;}
+   await handleSshTerminalJobRoute({url:path+new URL(req.url()).search,method},{},{manager,enabled:true,configured:true,body:async()=>req.postDataJSON(),send:(_res,code,data)=>{status=code;body=data;}});
+   if(offline){status=502;body={error:'gateway'};}
+  }else{status=503;body={error:'Fixture'};}
+  await route.fulfill({status,contentType:'application/json',body:JSON.stringify(body)});
+ });
+ try{
+  await page.goto('/angular/#terminal');
+  await expect(page.getByText('Terminal SSH habilitado e configurado')).toBeVisible();
+  await page.locator('#sshCommand').fill(command);
+  await page.getByRole('button',{name:'Preparar execução'}).click();
+  await page.getByRole('button',{name:'Confirmar execução'}).click();
+  await expect(page.getByRole('region',{name:'Acompanhamento da tarefa SSH'})).toContainText('Em execução');
+  offline=true;
+  await expect(page.getByRole('alert')).toContainText('Sem conexão com o Painel',{timeout:10000});
+  await expect(page.getByRole('button',{name:'Preparar execução'})).toBeDisabled();
+  await page.close();
+  expect((await call('run',idSent)).exitCode).toBe(0);
+  // New manager and browser: only the host files carry the final result.
+  manager=new PersistentTerminalJobManager((action,id)=>call(action,id));offline=false;
+  const reopened=await context.newPage();await reopened.goto('/angular/#terminal');
+  const tracked=reopened.getByRole('region',{name:'Acompanhamento da tarefa SSH'});
+  await expect(tracked).toContainText(idSent);await expect(tracked).toContainText('Concluída');
+  await tracked.getByText('Recibo da tarefa (somente leitura)',{exact:true}).click();
+  const receipt=tracked.locator('details');
+  await expect(receipt.locator('pre')).toHaveText('recibo-ok');
+  await expect(receipt).toContainText('Código 0');
+  await expect(receipt).not.toContainText('FAKE_SECRET_DO_NOT_PERSIST');
+  const stored=JSON.parse(await readFile(join(directory,'job-'+idSent+'.json'),'utf8'));
+  expect(stored.receipt.state).toBe('completed');expect(stored.receipt.output).toBe('recibo-ok');
+  expect(stored.receipt.outputOmitted).toBe(true);expect(JSON.stringify(stored)).not.toContain('FAKE_SECRET_DO_NOT_PERSIST');
+  expect(await readFile(join(directory,'contador'),'utf8')).toBe('x');expect(posts).toBe(1);
+  authenticated=false;await reopened.reload();
+  await expect(reopened.locator('#login-password')).toBeVisible();
+  await expect(reopened.locator('panel-vps-terminal')).toHaveCount(0);
+ }finally{await rm(directory,{recursive:true,force:true});}
+});

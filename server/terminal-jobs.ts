@@ -188,7 +188,8 @@ const manager=new TerminalJobManager();
 const persistentManager=new PersistentTerminalJobManager();
 export function terminalJobManager(){return process.env['PANEL_TERMINAL_PERSISTENT']==='1'?persistentManager:manager;}
 export async function handleSshTerminalJobRoute(req:IncomingMessage,res:ServerResponse,deps:Deps):Promise<boolean>{
- const path=new URL(req.url||'/','http://panel.local').pathname;
+ const url=new URL(req.url||'/','http://panel.local');
+ const path=url.pathname;
  if(!path.startsWith('/terminal/ssh/jobs'))return false;
  const enabled=deps.enabled??process.env['PANEL_TERMINAL_SSH_ENABLED']==='1';
  if(!enabled){deps.send(res,403,{error:'Terminal SSH não habilitado.'});return true;}
@@ -217,7 +218,11 @@ export async function handleSshTerminalJobRoute(req:IncomingMessage,res:ServerRe
   if(!match[2]&&req.method==='GET'){
    try{
     const {job,expired}=await jobs.lookup(id);
-    deps.send(res,job?200:expired?410:404,job?{job}:{error:expired?'Tarefa expirada.':'Tarefa não encontrada.'});
+    // History view requests only the filtered receipt when the host supports it.
+    // Legacy helpers remain compatible but explicitly have no receipt.
+    const view=job&&url.searchParams.get('receipt')==='1'&&'receipt' in job&&job.receipt
+      ? {...job,output:job.receipt.output,error:null}:job;
+    deps.send(res,job?200:expired?410:404,view?{job:view}:{error:expired?'Tarefa expirada.':'Tarefa não encontrada.'});
    }catch{respondFailure();}
    return true;
   }
