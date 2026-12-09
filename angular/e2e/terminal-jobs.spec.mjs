@@ -376,18 +376,23 @@ test('recibo real no disco do supervisor recupera saída após 502 e fechamento 
  const {handleSshTerminalJobRoute}=await import('../../server/terminal-jobs.ts');
  const {execFile}=await import('node:child_process');
  const {promisify}=await import('node:util');
- const {mkdtemp,readFile,rm}=await import('node:fs/promises');
+ const {mkdtemp,readFile,writeFile,rm}=await import('node:fs/promises');
  const {tmpdir}=await import('node:os');
  const {join}=await import('node:path');
  const {fileURLToPath}=await import('node:url');
  const directory=await mkdtemp(join(tmpdir(),'panel-receipt-'));
  const fixture=fileURLToPath(new URL('./fixtures/terminal-host-fixture.py',import.meta.url));
  const source=fileURLToPath(new URL('../../operations/terminal_host_jobs.py',import.meta.url));
- const command='printf "recibo-ok\\nFAKE_SECRET_DO_NOT_PERSIST\\n"; printf x >> contador';
- let idSent,posts=0,offline=false,authenticated=true;
- const call=async(action,id='-')=>JSON.parse((await promisify(execFile)('python3',[fixture,source,directory,action,id],{cwd:directory,timeout:10000})).stdout);
+ const command='printf "recibo-ok\\nFAKE_SECRET_DO_NOT_PERSIST\\n"; printf x >> contador; while [ ! -f liberar ]; do sleep 0.1; done';
+ let idSent,posts=0,offline=false,authenticated=true,execution;
+ const call=async(action,id='-')=>JSON.parse((await promisify(execFile)('python3',[fixture,source,directory,action,id],{cwd:directory,timeout:25000})).stdout);
  let manager=new PersistentTerminalJobManager(async(action,id,cmd)=>{
-  if(action==='start')expect(cmd).toBe(command);
+  if(action==='start'){
+   expect(cmd).toBe(command);
+   const response=await call(action,id);
+   if(!execution)execution=call('run',id).then(result=>({result}),error=>({error}));
+   return response;
+  }
   return call(action,id);
  });
  await context.route('**/api/**',async route=>{
@@ -410,11 +415,14 @@ test('recibo real no disco do supervisor recupera saída após 502 e fechamento 
   await page.getByRole('button',{name:'Preparar execução'}).click();
   await page.getByRole('button',{name:'Confirmar execução'}).click();
   await expect(page.getByRole('region',{name:'Acompanhamento da tarefa SSH'})).toContainText('Em execução');
+  await expect.poll(async()=>readFile(join(directory,'contador'),'utf8').catch(()=>''),{timeout:10000}).toBe('x');
   offline=true;
   await expect(page.getByRole('alert')).toContainText('Sem conexão com o Painel',{timeout:10000});
   await expect(page.getByRole('button',{name:'Preparar execução'})).toBeDisabled();
   await page.close();
-  expect((await call('run',idSent)).exitCode).toBe(0);
+  await writeFile(join(directory,'liberar'),'ok');
+  const finished=await execution;
+  expect(finished.error).toBeUndefined();expect(finished.result.exitCode).toBe(0);
   // New manager and browser: only the host files carry the final result.
   manager=new PersistentTerminalJobManager((action,id)=>call(action,id));offline=false;
   const reopened=await context.newPage();await reopened.goto('/angular/#terminal');
@@ -442,5 +450,9 @@ test('recibo real no disco do supervisor recupera saída após 502 e fechamento 
   authenticated=false;await reopened.reload();
   await expect(reopened.locator('#login-password')).toBeVisible();
   await expect(reopened.locator('panel-vps-terminal')).toHaveCount(0);
- }finally{await rm(directory,{recursive:true,force:true});}
+ }finally{
+  await writeFile(join(directory,'liberar'),'ok').catch(()=>{});
+  if(execution)await execution;
+  await rm(directory,{recursive:true,force:true});
+ }
 });
