@@ -1,8 +1,8 @@
 <section class="lab" aria-label="Central de treinamento">
  <p>Datasets, fila e checkpoints na VPS. Consultar esta tela não inicia nem cancela treinamentos.</p>
  <nav aria-label="Ferramenta de treinamento">
-  <button type="button" [attr.aria-pressed]="source()==='dataset-forge'" (click)="change('dataset-forge')">Asset Data Forge</button>
-  <button type="button" [attr.aria-pressed]="source()==='asset-forge-2d'" (click)="change('asset-forge-2d')">Asset Forge 2D</button>
+  <button type="button" [attr.aria-pressed]="source()==='dataset-forge'" [disabled]="authLost()" (click)="change('dataset-forge')">Asset Data Forge</button>
+  <button type="button" [attr.aria-pressed]="source()==='asset-forge-2d'" [disabled]="authLost()" (click)="change('asset-forge-2d')">Asset Forge 2D</button>
   <button type="button" (click)="refresh()" [disabled]="authLost()">Atualizar leitura</button>
  </nav>
  @if(issue()){<p role="status" class="warning">{{issue()}}</p>}
@@ -11,8 +11,11 @@
   <div class="totals"><div><strong>{{s.jobCount}}</strong> tarefas</div><div><strong>{{s.datasetCount}}</strong> datasets</div><div><strong>{{s.modelCount}}</strong> checkpoints registrados</div></div>
   @if(s.invalidCount){<p class="warning">{{s.invalidCount}} registros inválidos na origem.</p>}
   <h2>Fila e histórico de treinamento</h2>
+  <label class="job-search">Buscar tarefa, dataset ou checkpoint<input type="search" maxlength="80" autocomplete="off" [value]="query()" (input)="search($event)" /></label>
+  @if(query()&&s.jobs.length){<p role="status">{{visibleJobs().length}} de {{s.jobs.length}} tarefas recebidas.</p>}
+  @if(query()&&s.jobs.length&&!visibleJobs().length){<p>Nenhuma tarefa corresponde à busca.</p>}
   @if(!s.jobs.length){<p>Nenhuma tarefa registrada na fonte consultada.</p>}
-  @for(j of s.jobs;track j.id){
+  @for(j of visibleJobs();track j.id){
    <article>
     <button type="button" class="job" [attr.aria-expanded]="selected()===j.id" (click)="selected.set(selected()===j.id?null:j.id)">{{j.id}} — {{state(j)}}</button>
     <p>{{j.operation==='train'?'Treinamento':'Geração de dataset'}} · {{j.datasetId}} · {{label(j.phase)}}</p>

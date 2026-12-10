@@ -18,3 +18,7 @@ Dados exibidos: IDs, estado, etapa, progresso por etapa, horário, catálogo, sp
 - Homologar com origem autorizada, leitura de um job real já existente, desconexão/502, recuperação do mesmo ID, sessão expirada, nenhum POST. Acompanhar sem iniciar treino de produção. Somente depois discutir implantação.
 
 Testes automatizados de projeção/GET adicionados. CI e homologação real pendentes; não alterada VPS.
+
+## 2026-12-10 — Fase 1 integrada
+
+PR #220 integrado em `a72c80b47c0a` após 9 verificações aprovadas. Busca local por tarefa, dataset ou checkpoint (somente os registros recebidos), limpeza ao trocar fonte/perder sessão e testes Playwright específicos de recuperação 502, troca de fonte e autenticação acrescentados na main. CI deste incremento pendente. Os métodos de métricas de `observability.py` existem no Dataset Forge, mas sua API HTTP atual não expõe essas consultas; não inventar endpoint nem simular loss. Sem alterações nos treinadores, sem deploy manual ou treinamento; origem real permanece pendente.

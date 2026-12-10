@@ -1,3 +1,7 @@
+### 2026-12-10 — Central de treinamento: busca e regressão de recuperação (main)
+
+PR #220 integrado em `a72c80b47c0a`, 9/9 checks aprovados. Busca local por ID de tarefa/dataset/checkpoint e testes Playwright específicos de 502, recuperação do mesmo ID, troca de fonte, mobile, perda de sessão e somente GET. CI do incremento pendente. Métricas existem no CLI de observabilidade, não na API HTTP atual do Dataset Forge. Não alterados treinadores, infraestrutura ou produção diretamente; publicação e homologação real separadas.
+
 ### 2026-12-10 — Central de treinamento de modelos, fase 1 (candidata)
 
 Base `ca67dd0f315e`. Menu autenticado Treinamento de modelos; consulta GET ao catálogo/fila existentes do Dataset Forge, seleção das duas fontes, atualização 5 s, último estado conhecido, metadados filtrados. Asset Forge 2D depende de adaptador compatível ainda não homologado. Sem nova fila, comandos, treino ou deploy. Testes de projeção e transporte adicionados; CI pendente, frontend não publicado, VPS não alterada. Ver [contrato e próximos passos](TRAINING-LAB.md).
