@@ -66,9 +66,9 @@ export class LocalCiComponent implements OnInit,OnDestroy{
      if(this.closed||epoch!==this.epoch||this.selected()!==id)return;
      if(d.run?.id!==id||!Array.isArray(d.logs)||d.nextCursor!==this.cursor+d.logs.length||d.logs.some((l,i)=>l.seq!==this.cursor+i+1||typeof l.line!=='string'))throw Error('Cursor inválido');
      this.logs.update(lines=>[...lines,...d.logs]);this.cursor=d.nextCursor;this.detail.set(d.run);this.detailIssue.set('');
-    }catch(err){if(!this.closed&&epoch===this.epoch)this.detailIssue.set('Atualização da execução temporariamente indisponível. Mantendo os dados recebidos.');}
+    }catch{if(!this.closed&&epoch===this.epoch)this.detailIssue.set('Atualização da execução temporariamente indisponível. Mantendo os dados recebidos.');}
    }
-  }catch(err){if(!this.closed&&epoch===this.epoch)this.issue.set(this.authLost()?'Sessão não autorizada. Entre novamente.':'Atualização temporariamente indisponível. Mantendo o último estado conhecido.');}
+  }catch{if(!this.closed&&epoch===this.epoch)this.issue.set(this.authLost()?'Sessão não autorizada. Entre novamente.':'Atualização temporariamente indisponível. Mantendo o último estado conhecido.');}
   finally{this.busy=false;this.loading.set(false);if(this.controller===controller)this.controller=null;}
  }
 }
