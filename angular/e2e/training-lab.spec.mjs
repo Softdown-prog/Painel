@@ -55,3 +55,40 @@ test('training lab does not consult sources without login',async({page})=>{
  await expect(page.getByRole('region',{name:'Central de treinamento'})).toHaveCount(0);
  expect(queries).toBe(0);
 });
+
+test('training submission: explicit confirmation, lost response, reload and recovery by the same ID',async({page})=>{
+ let posts=0,submitted=null,readable=false;
+ const stamp='2026-12-10T20:00:00Z';
+ const calls=[];
+ const snapshot=()=>({source:'dataset-forge',observedAt:stamp,jobs:[],jobCount:0,datasets:[{id:'ds-1',kind:'primitive',completedAt:stamp,splits:null,metadataSha256:null}],datasetCount:1,models:[],modelCount:0,invalidCount:0,submissionEnabled:true});
+ const receipt=()=>({id:submitted.id,operation:'train',status:'queued',phase:'queued',done:0,total:null,datasetId:submitted.dataset,runId:submitted.id,updatedAt:stamp,progressRecent:true});
+ await page.route('**/api/**',async route=>{
+  const req=route.request(),path=new URL(req.url()).pathname.slice(4);
+  calls.push({method:req.method(),path});let status=200,body;
+  if(path==='/session')body={authenticated:true,setupRequired:false};
+  else if(path==='/training/dataset-forge')body=snapshot();
+  else if(path==='/training/dataset-forge/jobs'&&req.method()==='POST'){posts++;submitted=req.postDataJSON();status=502;body={error:'gateway'};}
+  else if(submitted&&path==='/training/dataset-forge/jobs/'+submitted.id&&readable)body={job:receipt()};
+  else{status=503;body={error:'fixture'};}
+  await route.fulfill({status,contentType:'application/json',body:JSON.stringify(body)});
+ });
+ await page.goto('/angular/#training');
+ const lab=page.getByRole('region',{name:'Central de treinamento'});
+ const prepare=lab.getByRole('button',{name:'Preparar treinamento'});
+ await lab.getByLabel('Dataset',{exact:true}).selectOption('ds-1');
+ await prepare.click();
+ expect(posts).toBe(0);
+ await lab.getByRole('button',{name:'Confirmar e colocar na fila'}).click();
+ await expect(lab.getByText('Envio sem confirmação.',{exact:false})).toBeVisible();
+ expect(posts).toBe(1);expect(submitted.confirm).toBe(true);expect(submitted.id).toMatch(/^panel-[a-f0-9]{32}$/);
+ await expect(prepare).toBeDisabled();
+ await page.reload();
+ await expect(lab.getByText('ID pendente: '+submitted.id,{exact:false})).toBeVisible();
+ await expect(prepare).toBeDisabled();
+ readable=true;
+ await lab.getByRole('button',{name:'Atualizar leitura'}).click();
+ await expect(lab.getByText('Tarefa '+submitted.id+' registrada na origem: Na fila.')).toBeVisible({timeout:10000});
+ expect(posts).toBe(1);
+ expect(calls.some(c=>c.method==='GET'&&c.path==='/training/dataset-forge/jobs/'+submitted.id)).toBe(true);
+ expect(calls.filter(c=>c.method==='POST')).toHaveLength(1);
+});

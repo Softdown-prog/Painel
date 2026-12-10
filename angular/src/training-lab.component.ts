@@ -49,6 +49,7 @@ export class TrainingLabComponent implements OnInit,OnDestroy{
  private acceptReceipt(job:Job,expected:string):void{
   if(job.id!==expected||job.runId!==expected||job.operation!=='train'||!['queued','running','completed','failed','cancelled','interrupted'].includes(job.status))return;
   this.clearPending(expected);this.query.set(expected);this.selected.set(expected);
+  this.snapshot.update(s=>s&&s.source==='dataset-forge'&&!s.jobs.some(j=>j.id===expected)?{...s,jobs:[job,...s.jobs].slice(0,200),jobCount:Math.max(s.jobCount,Math.min(s.jobs.length+1,200))}:s);
   this.submitMessage.set('Tarefa '+expected+' registrada na origem: '+this.label(job.status)+'.');
  }
  async submit():Promise<void>{
