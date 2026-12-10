@@ -4,6 +4,7 @@ import {timingSafeEqual} from 'node:crypto';
 import {resolve,sep} from 'node:path';
 import {RepoNavigator} from './indexer.mjs';
 import {registerSacRoutes,readSacReport} from './sac-report-router.mjs';
+import {registerDatasetEvidence,datasetCatalog,callDatasetEvidence} from './dataset-evidence-router.mjs';
 
 const DEFAULT_PORT=8789;
 const schema=(properties,required=[])=>({type:'object',properties,required,additionalProperties:false});
@@ -41,7 +42,7 @@ const answer=(data,isError=false)=>({content:[{type:'text',text:JSON.stringify(d
 const rpc=(id,result)=>({jsonrpc:'2.0',id,result});
 const error=(id,code,message)=>({jsonrpc:'2.0',id,error:{code,message}});
 
-export async function createMcpHttpServer({registryFile,tokenFile,port=DEFAULT_PORT,hostname='127.0.0.1',repoRoot='/srv/repos',reportsRoot='/srv/sac-reports'}={}){
+export async function createMcpHttpServer({registryFile,tokenFile,port=DEFAULT_PORT,hostname='127.0.0.1',repoRoot='/srv/repos',reportsRoot='/srv/sac-reports',datasetEvidenceRoot,datasetEvidenceTokenFile}={}){
  if(!registryFile||!tokenFile)throw Error('MCP registry and token file are required');
  const raw=JSON.parse(await readFile(registryFile,'utf8'));
  if(!Array.isArray(raw.repos)||raw.repos.length<1||raw.repos.length>50)throw Error('Repository registry must contain 1-50 repositories');
@@ -60,10 +61,22 @@ export async function createMcpHttpServer({registryFile,tokenFile,port=DEFAULT_P
  const token=(await readFile(tokenFile,'utf8')).trim();
  if(token.length<32||token.length>512)throw Error('MCP token must be at least 32 characters');
  const validToken=Buffer.from(token);
- const authorized=header=>{
-  if(typeof header!=='string'||!header.startsWith('Bearer '))return false;
+ if(Boolean(datasetEvidenceRoot)!==Boolean(datasetEvidenceTokenFile))
+  throw Error('Dataset evidence root and token file must be configured together');
+ let datasetRoot,datasetToken;
+ if(datasetEvidenceRoot){
+  datasetRoot=await registerDatasetEvidence(datasetEvidenceRoot);
+  const value=(await readFile(datasetEvidenceTokenFile,'utf8')).trim();
+  if(value.length<32||value.length>512||value===token)
+   throw Error('Dataset evidence requires a distinct token of 32-512 characters');
+  datasetToken=Buffer.from(value);
+ }
+ const authorize=header=>{
+  if(typeof header!=='string'||!header.startsWith('Bearer '))return null;
   const candidate=Buffer.from(header.slice(7));
-  return candidate.length===validToken.length&&timingSafeEqual(candidate,validToken);
+  if(candidate.length===validToken.length&&timingSafeEqual(candidate,validToken))return 'code';
+  if(datasetToken&&candidate.length===datasetToken.length&&timingSafeEqual(candidate,datasetToken))return 'dataset';
+  return null;
  };
  const server=createServer(async (req,res)=>{
   const write=(status,data,extra={})=>{
@@ -73,7 +86,8 @@ export async function createMcpHttpServer({registryFile,tokenFile,port=DEFAULT_P
   if(req.url==='/health'&&req.method==='GET'){write(200,{ok:true,service:'code-mcp'});return;}
   if(req.url!=='/mcp'){write(404,{error:'not found'});return;}
   if(req.headers.origin){write(403,{error:'origin rejected'});return;} // deny browser origins / DNS rebinding
-  if(!authorized(req.headers.authorization)){write(401,{error:'unauthorized'},{'www-authenticate':'Bearer realm="code-mcp"'});return;}
+  const scope=authorize(req.headers.authorization);
+  if(!scope){write(401,{error:'unauthorized'},{'www-authenticate':'Bearer realm="code-mcp"'});return;}
   if(req.method!=='POST'){write(405,{error:'method not allowed'},{allow:'POST'});return;}
   const accept=req.headers.accept??'';
   if(!accept.includes('application/json')||!accept.includes('text/event-stream')){
@@ -102,15 +116,23 @@ export async function createMcpHttpServer({registryFile,tokenFile,port=DEFAULT_P
    if(body.method==='initialize'){
     write(200,rpc(id,{protocolVersion:'2025-11-25',capabilities:{tools:{listChanged:false}},
      serverInfo:{name:'multi-repo-code-mcp',version:'1.0.0'},
-     instructions:'Source snapshot; read-only. Choose repo from repo_list; no shell, git mutations or deploy.'}));
+     instructions:scope==='dataset'?'A7 Dataset evidence snapshots only; no training or shell.':
+      'Source snapshot; read-only. Choose repo from repo_list; no shell, git mutations or deploy.'}));
     return;
    }
    if(body.method==='ping'){write(200,rpc(id,{}));return;}
-   if(body.method==='tools/list'){write(200,rpc(id,{tools:catalog}));return;}
+   const scopedCatalog=scope==='dataset'?datasetCatalog:catalog;
+   if(body.method==='tools/list'){write(200,rpc(id,{tools:scopedCatalog}));return;}
    if(body.method!=='tools/call'){write(200,error(id,-32601,'Method not found'));return;}
-   const descriptor=catalog.find(t=>t.name===body.params?.name),args=body.params?.arguments??{};
+   const descriptor=scopedCatalog.find(t=>t.name===body.params?.name),args=body.params?.arguments??{};
    if(!descriptor){write(200,error(id,-32602,'Unknown tool'));return;}
    if(!validateArgs(args,descriptor)){write(200,rpc(id,answer({error:'Invalid arguments'},true)));return;}
+   if(scope==='dataset'){
+    const {data,image}=await callDatasetEvidence(datasetRoot,descriptor.name,args);
+    const result=answer(data);
+    if(image)result.content.push(image);
+    write(200,rpc(id,result));return;
+   }
    if(descriptor.name==='repo_list'){
     write(200,rpc(id,answer([...repositories.keys()])));return;
    }
@@ -141,7 +163,9 @@ export async function createMcpHttpServer({registryFile,tokenFile,port=DEFAULT_P
 if(process.argv[1]&&import.meta.url===new URL('file://'+process.argv[1]).href){
  const instance=await createMcpHttpServer({registryFile:process.env.REPO_MCP_REGISTRY_FILE,tokenFile:process.env.REPO_MCP_TOKEN_FILE,
   port:Number(process.env.PORT||DEFAULT_PORT),hostname:process.env.HOST||'0.0.0.0',
-  reportsRoot:process.env.REPO_MCP_REPORTS_ROOT||'/srv/sac-reports'});
+  reportsRoot:process.env.REPO_MCP_REPORTS_ROOT||'/srv/sac-reports',
+  datasetEvidenceRoot:process.env.REPO_MCP_DATASET_EVIDENCE_ROOT,
+  datasetEvidenceTokenFile:process.env.REPO_MCP_DATASET_TOKEN_FILE});
  await instance.start();
  process.stderr.write('Authenticated code MCP listening (read-only)\n');
 }
