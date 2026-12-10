@@ -1,4 +1,5 @@
 import { Component, OnDestroy, OnInit, computed, signal } from '@angular/core';
+import {LocalCiComponent} from './local-ci.component';
 import {
   ciStatus, deliveryStatus, executorLabel, imagePublication, imageTransfer, statusIcon, validRun, vpsCheckStage, vpsStatus,
   type ActionJob, type LinkedProject, type PublicationJob, type ReleaseSnapshot,
@@ -44,6 +45,7 @@ function validCheck(check: VpsCheck): boolean {
 @Component({
   selector:'panel-deployments',
   standalone:true,
+  imports:[LocalCiComponent],
   templateUrl:'./deployments.component.html',
   styleUrl:'./deployments.component.css'
 })

@@ -3,6 +3,7 @@ services:
   api:
     environment:
       PANEL_A7_CI_STATUS_FILE: /run/a7-ci-panel/status.json
+      PANEL_A7_CI_LIVE_DIR: /run/a7-ci-panel
     volumes:
       - type: bind
         source: /var/lib/a7-ci-panel

@@ -1,0 +1,32 @@
+
+<section class="local-ci" aria-label="CI local ao vivo">
+ <header><div><small>VPS · SOMENTE LEITURA</small><h3>CI local ao vivo — Asset Forge 2D</h3><p>Execuções do worker independente, sem consultar ou disparar GitHub Actions. Atualização a cada 2 segundos.</p></div><button type="button" (click)="refresh()" [disabled]="loading()||authLost()">Atualizar CI local</button></header>
+ @if(issue()){<p role="status" class="warning">{{issue()}}</p>}
+ @if(snapshot();as s){
+  <p>Branch {{s.branch}} · cache Git local atualizado em {{s.observedAt}} · até 30 commits e tentativas retidas</p>
+  @for(group of groups();track group.sha){
+   <article class="commit-row"><code>{{group.sha}}</code>
+    @if(!group.runs.length){<p>Sem execução registrada na projeção local</p>}
+    @for(run of group.runs;track run.id){
+     <button type="button" class="attempt" [attr.aria-pressed]="selected()===run.id" (click)="select(run.id)">
+      <span>{{status(run)}} · {{run.branch}} · {{elapsed(run)}}</span><small>Tentativa {{run.id}}</small>
+     </button>
+    }
+   </article>
+  }
+  @if(selected()){
+   <section aria-label="Detalhes da execução local" class="run-detail">
+    @if(detailIssue()){<p role="status" class="warning">{{detailIssue()}}</p>}
+    @if(detail();as r){
+     <h4>{{status(r)}}</h4><p><code>{{r.id}}</code> · {{elapsed(r)}} · Último registro {{r.observedAt}}</p>
+     <p>Etapa atual: {{r.currentStage?stage(r.currentStage):'Não informada'}}</p>
+     <ol>@for(step of r.stages;track step.id){<li>{{stage(step.id)}} — {{label(step.status)}}</li>}</ol>
+     @if(r.finishedAt){<p>Resumo final: {{label(r.status)}} · Código de saída {{r.exitCode}} · {{r.finishedAt}}</p>}
+     <p>Logs filtrados: {{logs().length}} de {{r.logCount}} linhas disponíveis · {{r.omittedLines}} omitidas</p>
+     <pre aria-label="Logs da execução" tabindex="0">@for(line of logs();track line.seq){<span>{{line.seq}}  {{line.line}}
+</span>}</pre>
+    }@else{<p>Consultando tentativa selecionada…</p>}
+   </section>
+  }
+ }@else if(!issue()){<p role="status">Consultando CI local…</p>}
+</section>
