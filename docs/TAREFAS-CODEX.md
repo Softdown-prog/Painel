@@ -1,3 +1,7 @@
+### 2026-12-10 — Git próprio na VPS, fase 1 (candidato)
+
+Base `0e546f18694f` (CI local do PR #217 já mesclado). Novo módulo `operations/local_git`: gateway SSH restrito de usuário dedicado não-root, armazenamento bare, Git nativo clone/fetch/push, recusa de force-push não fast-forward e exclusão de branches, pack até 128 MiB e hooks desativados. Exemplo Match SSH e roteiro de ativação/rollback sem alteração do SSH. Teste local com Git real e transporte simulado: 2/2 em 8,648 s; não comprova SSH real. CI do PR pendente. Limites: um proprietário, sem ACL por repo/quota total/PR/issues/UI. VPS não modificada; homologar SSH e backup antes de ativar. Próxima fase: catálogo e CI A7 candidato com origem local e cache separado, reaproveitando worker/trava. Não alterar remotos atuais.
+
 ### 2026-12-10 — CI local ao vivo A7 (candidato, sem deploy)
 
 Base `97d87bcf9e79`. Consumidor autenticado GET /local-ci/asset-forge-2d, diretório dedicado já existente em compose.a7-ci-status.yaml (somente leitura); não usa GitHub API nem executa comandos. Aba Publicações: commits cacheados, tentativas separadas, etapas, resumo e logs filtrados por cursor; atualiza 2 s, mantém snapshot se 502, descarta dados em 401/403. Projeção v2 exige PR complementar A7 #204. Testes Node e Playwright adicionados; homologação real na VPS, montagem e publicação não realizadas. Ausência de projeção = indisponível, não aprovação; histórico anterior à v2 não é certificado. Não alterar Terminal, treino nem triggers A7.
