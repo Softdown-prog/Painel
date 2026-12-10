@@ -4,7 +4,6 @@ import fcntl
 import json
 import os
 from pathlib import Path
-import subprocess
 import tempfile
 import unittest
 from unittest.mock import patch
@@ -12,7 +11,6 @@ from unittest.mock import patch
 import ch_blender_upgrade as u
 
 HERE=Path(__file__).resolve().parent
-BASE_COMMIT="84b95c31834322e5182bf6571fac63765234e3e1"
 
 
 class UpgradeTests(unittest.TestCase):
@@ -35,7 +33,8 @@ class UpgradeTests(unittest.TestCase):
         self.raw=u.json_bytes(self.old)
         self.policy.write_bytes(self.raw)
         self.policy.chmod(0o600)
-        self.receiver=subprocess.check_output(["git","show",BASE_COMMIT+":operations/receiver.py"],cwd=HERE)
+        # Exact reviewed Git blob, included even in shallow checkouts and source archives.
+        self.receiver=(HERE/"fixtures/ch_blender/receiver-baseline.txt").read_bytes()
         self.assertEqual(u.blob(self.receiver),u.BASE)
         (self.installed/"receiver.py").write_bytes(self.receiver)
         for name in ("driver.py","admission.py","admission_probe.py"):

@@ -125,3 +125,5 @@ footer a,.login a { color:#b2a2ff;text-decoration:underline;text-underline-offse
 .login-password-controls { display:grid;grid-template-columns:minmax(0,1fr) auto;gap:8px;align-items:center; }
 .login-password-controls button { white-space:nowrap; }
 @media(max-width:380px) { .login-password-controls { grid-template-columns:minmax(0,1fr); } }
+
+.connection-diagnostic{margin-top:16px;min-width:0}.connection-diagnostic summary{cursor:pointer;min-height:44px;align-content:center;color:#c7b6ff}.connection-diagnostic pre{white-space:pre-wrap;overflow-wrap:anywhere;background:#0e1017;border:1px solid #43475b;border-radius:9px;padding:12px;color:#e1e6f1;font-size:12px;line-height:1.6;user-select:text}

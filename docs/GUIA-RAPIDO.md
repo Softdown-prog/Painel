@@ -50,3 +50,30 @@ A lista de implementação para o Codex está em [TAREFAS-CODEX.md](TAREFAS-CODE
 ## Princípio para as próximas versões
 
 A primeira tela mostra: **o que quero fazer?**, **quais dados preciso preencher?** e **isso já está no ar ou falta algo?**. Os detalhes internos (Docker, Caddy, GHCR, DNS-01, redes e comandos) ficam em **Avançado**, com explicação clara. Nenhum botão deve declarar publicado ou ativo sem confirmação real do servidor e de uma verificação externa.
+
+## Navegação por objetivo (operadores e agentes)
+
+Na Visão geral, abra **O que você quer fazer?** e busque por termos como `erro 502`, `memória`, `PostgreSQL` ou `GitHub`. Quatro atalhos principais aparecem inicialmente; a opção **Mostrar todas as ferramentas** amplia o catálogo. Cada resultado informa o destino, o próximo passo e um link para a área existente. Nas outras páginas, o mesmo guia pode ser expandido. Os links só navegam; nenhum comando ou publicação é disparado. A autenticação administrativa e as confirmações existentes continuam obrigatórias. Após um 502 no Terminal, consulte a mesma tarefa em vez de executar outra vez.
+
+## Recuperar tarefa após erro de sessão
+
+Se a API devolver 502, o Painel bloqueia a área administrativa: isso não significa sessão expirada ou tarefa interrompida. Clique em **Verificar sessão**. Quando a sessão for confirmada, clique em **Retomar última tarefa** na tela atual ou no Terminal VPS. O navegador só conserva metadados limitados e o identificador; o Terminal consulta a saída original na API. Nenhum comando é reenviado. Se a sessão tiver terminado, faça login primeiro. Se a tarefa não for encontrada, não repita o comando sem verificação externa. A recuperação após reinício da API depende do supervisor persistente instalado e da retenção.
+
+Quando a sessão não puder ser confirmada, o Painel também fará novas consultas GET de sessão a cada 15, 30 e no máximo 60 segundos enquanto a aba estiver visível. Isso não faz login nem executa comandos. Para comunicar uma falha, abra **Diagnóstico da conexão** e clique em **Copiar diagnóstico**. O relatório contém somente horário UTC, status HTTP, código conhecido e Ray ID quando disponível; nenhum dado de tarefa ou credencial.
+
+### Consultar outros IDs com o Terminal bloqueado
+
+Em **Terminal VPS**, o cartão **Bloqueio de novas execuções** indica o ID pendente. Em **Execuções recentes (identificadores)** escolha outro ID para ver a saída em modo somente leitura. O acompanhamento original continua independente. **Retomar última tarefa** ou **Voltar ao acompanhamento atual** volta ao ID pendente; a recarga também volta a ele. Nenhuma consulta de histórico libera ou substitui o bloqueio. HTTP 404 indica tarefa não localizada (não confirma expiração); 410 confirma expiração; 502/timeout indica falha de conexão. Só a confirmação do estado do ID original ou a verificação externa já prevista pode resolver a incerteza.
+
+### Recibo de tarefa na VPS
+
+Com supervisor persistente atualizado, o acompanhamento e histórico mostram recibo de ID, estado confirmado, data/hora, código de saída e saída filtrada. Retenção: uma hora após finalizar, até 12 tarefas, limpeza pelo timer existente a cada 15 minutos. O recibo conserva apenas marcadores fixos permitidos (por exemplo OK, PASS, FAIL, recibo-ok); texto arbitrário é omitido, pois pode conter segredos sem formato reconhecível. A saída original administrativa preexistente não é um recibo e continua com retenção transitória. Se a conexão cair, o último estado confirmado não prova que a tarefa continua rodando. Não reenvie enquanto houver incerteza. A instalação do helper atualizado e ativação persistente exigem homologação na VPS, separada dos testes.
+
+Se o navegador perder o histórico, abra **Retomar última tarefa** mesmo em um navegador novo. No **Terminal VPS**, use **Localizar última tarefa no servidor**. A consulta é somente GET, recupera o ID existente e nunca reenvia o comando. Se localizar outro ID enquanto o original está pendente, o novo aparece somente em leitura. Se o servidor não localizar uma tarefa, isso não confirma que um comando anterior terminou; não o repita sem confirmação.
+
+### CI local ao vivo
+Em Publicações, consulte CI local ao vivo — Asset Forge 2D. É uma visão somente leitura do worker independente: abra uma tentativa para ver etapas, logs filtrados e resumo. O estado anterior permanece identificado durante falha de conexão; um commit sem execução registrada não passou. Não confundir com GitHub Actions. A projeção v2 ainda precisa de homologação e implantação autorizadas na VPS.
+
+### Git próprio na VPS (em desenvolvimento)
+
+Primeira fase: Git privado para guardar código, clonar, enviar commits e consultar versões sem GitHub. Ainda não há tela nem repositórios ativos na VPS. A instalação e validação do SSH são separadas; não troque os remotos atuais. Veja [Git próprio — fase 1](../operations/local_git/README.md).

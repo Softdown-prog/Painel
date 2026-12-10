@@ -6,3 +6,5 @@
 .copy-output{min-width:130px}
 .copy-feedback{font-size:12px;line-height:1.5}
 @media(max-width:600px){.copy-output-row{justify-content:stretch}.copy-output-row .copy-output{width:100%}}
+
+.terminal select{width:100%;max-width:100%;min-height:44px;background:#111520;color:#f3f0ff;border:1px solid #586078;border-radius:10px;padding:10px;margin-top:6px}.terminal select:focus-visible{outline:2px solid #bea6ff;outline-offset:2px}.result code{overflow-wrap:anywhere}

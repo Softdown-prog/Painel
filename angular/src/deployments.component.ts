@@ -1,18 +1,20 @@
 import { Component, OnDestroy, OnInit, computed, signal } from '@angular/core';
+import {LocalCiComponent} from './local-ci.component';
 import {
-  ciStatus, deliveryStatus, statusIcon, validRun, vpsStatus,
+  ciStatus, deliveryStatus, executorLabel, imagePublication, imageTransfer, statusIcon, validRun, vpsCheckStage, vpsStatus,
   type ActionJob, type LinkedProject, type PublicationJob, type ReleaseSnapshot,
-  type Stage, type WorkflowRun
+  type Stage, type VpsCheck, type WorkflowRun
 } from './deployment-status';
 
 type Repository = {fullName:string; branch:string; workflow:string};
 type RunRow = {
   key:string; sha:string; shortSha:string; runId:number; name:string; createdAt?:string;
-  url:string; ci:Stage; delivery:Stage; vps:Stage;
+  url:string; ci:Stage; delivery:Stage; transfer:Stage|null; imageTarget:string|null;
+  deploymentVerified:boolean; vps:Stage;
 };
 type RepoGroup = {
   name:string; branch:string; slug:string|null; installedRevision:string|null;
-  rows:RunRow[]; issue:string|null
+  rows:RunRow[]; checks:VpsCheck[]; imageTargetsWithoutRuns:string[]; issue:string|null
 };
 type DurableJob={
   id:string;slug:string;repository:string;runId:number;phase:string;detail:string;
@@ -27,11 +29,23 @@ const DURABLE_LABELS:Record<string,string>={
 const REPO = /^[A-Za-z0-9_.-]+\/[A-Za-z0-9_.-]+$/;
 const SLUG = /^[a-z0-9]+(?:-[a-z0-9]+)*$/;
 const SHA = /^[a-f0-9]{40}$/i;
+const IMAGE_TARGET = {http:'API HTTP Terrania',shadow:'Terrania Go (shadow)',runtime:'Runtime A7'};
 const INTERVAL_MS = 30000;
+
+function validCheck(check: VpsCheck): boolean {
+  if(!check || typeof check.repository!=='string'||!REPO.test(check.repository)||
+      (check.source!=='workspace'&&check.source!=='a7-ci')||typeof check.status!=='string'||
+      (check.sha!==null && (typeof check.sha!=='string'||!SHA.test(check.sha)))||
+      (check.observedAt!==null && (typeof check.observedAt!=='string'||!Number.isFinite(Date.parse(check.observedAt))))) return false;
+  if(check.url===null)return true;
+  if(check.source==='workspace')return /^https:\/\/github\.com\/Softdown-prog\/Painel\/issues\/[1-9]\d*#issuecomment-[1-9]\d*$/.test(check.url);
+  return check.sha!==null && check.url==='https://github.com/Softdown-prog/A7-forge-2D-/commit/'+check.sha;
+}
 
 @Component({
   selector:'panel-deployments',
   standalone:true,
+  imports:[LocalCiComponent],
   templateUrl:'./deployments.component.html',
   styleUrl:'./deployments.component.css'
 })
@@ -67,6 +81,8 @@ export class DeploymentsComponent implements OnInit, OnDestroy {
     };
   });
   readonly icon=statusIcon;
+  readonly checkStage=vpsCheckStage;
+  readonly executor=executorLabel;
   private timer:ReturnType<typeof setInterval>|null=null;
   private destroyed=false;
 
@@ -90,6 +106,10 @@ export class DeploymentsComponent implements OnInit, OnDestroy {
       return {label:'Worker concluiu; confira o container',tone:'warning'};
     if(DURABLE_PHASES.has(phase))return {label:DURABLE_LABELS[phase]??'Em andamento',tone:'running'};
     return {label:'Estado não confirmado',tone:'muted'};
+  }
+  checkName(check:VpsCheck):string {
+    if(check.source==='a7-ci')return 'CI independente na VPS';
+    return check.repository==='Softdown-prog/Terrania'?'terrania-precommit manual na VPS':'lhs-precommit manual na VPS';
   }
   private validDurableJob(raw:unknown):raw is DurableJob{
     if(!raw||typeof raw!=='object'||Array.isArray(raw))return false;
@@ -136,26 +156,32 @@ export class DeploymentsComponent implements OnInit, OnDestroy {
     this.repositoriesIssue.set('');
     try {
       // Global publication history does not depend on the GitHub repository API.
-      const [repositoriesResponse,projectResponse,historyResponse]=await Promise.allSettled([
-        this.api<{repositories?:Repository[]}>('/repositories'),
+      const [repositoriesResponse,projectResponse,historyResponse,checkResponse]=await Promise.allSettled([
+        this.api<{repositories?:Repository[];monitoredRepositories?:Repository[]}>('/repositories'),
         this.api<{projects?:LinkedProject[]}>('/projects'),
-        this.api<{history?:PublicationJob[]}>('/publications')
+        this.api<{history?:PublicationJob[]}>('/publications'),
+        this.api<{checks?:VpsCheck[]}>('/repositories/checks')
       ]);
       const partial:string[]=[];
       let repos:Repository[]=[];
       if(repositoriesResponse.status==='fulfilled'&&
         Array.isArray(repositoriesResponse.value.repositories)){
-        const linkedRepos=repositoriesResponse.value.repositories.filter(repo=>repo &&
+        const configuredRepoList=Array.isArray(repositoriesResponse.value.monitoredRepositories)
+          ? repositoriesResponse.value.monitoredRepositories : repositoriesResponse.value.repositories;
+        const linkedRepos=configuredRepoList.filter(repo=>repo &&
           typeof repo.fullName==='string'&&REPO.test(repo.fullName)&&
           typeof repo.branch==='string'&&typeof repo.workflow==='string');
         const panel=linkedRepos.find(repo=>repo.fullName==='Softdown-prog/Painel') ??
           {fullName:'Softdown-prog/Painel',branch:'main',workflow:'deploy-vps.yml'};
-        repos=[panel,...linkedRepos.filter(repo=>repo.fullName!==panel.fullName)].slice(0,8);
+        repos=[panel,...linkedRepos.filter(repo=>repo.fullName!==panel.fullName)].slice(0,10);
         this.repositoriesKnown.set(true);
       }else{
         this.repositoriesIssue.set('Não foi possível confirmar os repositórios GitHub nesta consulta.');
         partial.push('repositórios conectados');
       }
+      const checks=checkResponse.status==='fulfilled'&&Array.isArray(checkResponse.value.checks)
+        ? checkResponse.value.checks.filter(validCheck) : [];
+      if(checkResponse.status==='rejected'||!Array.isArray(checkResponse.value?.checks))partial.push('validações na VPS');
       const projects=projectResponse.status==='fulfilled' &&
         Array.isArray(projectResponse.value.projects) ? projectResponse.value.projects : [];
       if(projectResponse.status==='rejected'||!Array.isArray(projectResponse.value?.projects))
@@ -187,25 +213,35 @@ export class DeploymentsComponent implements OnInit, OnDestroy {
           slug ? this.api<ReleaseSnapshot>('/projects/'+slug+'/releases'):Promise.resolve(null)
         ]);
         const release=releaseResponse.status==='fulfilled'?releaseResponse.value:null;
-        const runs=runsResponse.status==='fulfilled'&&Array.isArray(runsResponse.value.runs)
-          ? runsResponse.value.runs.filter(validRun).slice(0,8):[];
+        const available=runsResponse.status==='fulfilled'&&Array.isArray(runsResponse.value.runs)
+          ? runsResponse.value.runs.filter(validRun):[];
+        const runs=[...available.slice(0,8), ...available.slice(8).filter(run=>run.imageFocus===true).slice(0,2)];
         const issue=runsResponse.status==='rejected' ? 'Execuções do GitHub indisponíveis.' :
           releaseResponse.status==='rejected'&&slug ? 'Não foi possível conferir a VPS.' : null;
         const rows:RunRow[]=runs.map(run=>{
           const ci=ciStatus(run);
-          const raw=vpsStatus(run,repo.fullName,slug,release,jobs);
+          const image=run.image && Object.hasOwn(IMAGE_TARGET,run.image.target) ? run.image : null;
+          // Shadow and A7 runtime belong to different services than the generic project link.
+          const raw=image && image.target!=='http' ? {label:'Revisão ativa desconhecida',tone:'muted'} as const :
+            vpsStatus(run,repo.fullName,slug,release,jobs);
           const vps=isPanel&&raw.tone==='success'
             ? {...raw,label:'API do Painel nesta revisão'} : raw;
           return {key:repo.fullName+':'+run.id,sha:run.sha,shortSha:run.sha.slice(0,9),
             runId:run.id,name:typeof run.name==='string'?run.name:'Workflow',
             ...(typeof run.createdAt === 'string' ? {createdAt:run.createdAt} : {}),
             url:'https://github.com/'+repo.fullName+'/actions/runs/'+run.id,
-            ci,delivery:deliveryStatus(run,vps),vps};
+            ci,delivery:image?imagePublication(image):deliveryStatus(run,vps),
+            transfer:image?imageTransfer(image):null,imageTarget:image?IMAGE_TARGET[image.target]:null,
+            deploymentVerified:image?.deploymentVerified===true,vps};
         });
         const installedRevision=release?.current?.state==='running'&&
           typeof release.current.revision==='string'&&SHA.test(release.current.revision)
           ? release.current.revision:null;
-        return {name:repo.fullName,branch:repo.branch,slug,installedRevision,rows,issue} satisfies RepoGroup;
+        const targets=repo.fullName==='Softdown-prog/Terrania'?[IMAGE_TARGET.http,IMAGE_TARGET.shadow]:
+          repo.fullName==='Softdown-prog/A7-forge-2D-'?[IMAGE_TARGET.runtime]:[];
+        return {name:repo.fullName,branch:repo.branch,slug,installedRevision,rows,issue,
+          imageTargetsWithoutRuns:targets.filter(target=>!rows.some(row=>row.imageTarget===target)),
+          checks:checks.filter(check=>check.repository.toLowerCase()===repo.fullName.toLowerCase())} satisfies RepoGroup;
       }));
       if(this.destroyed)return;
       this.groups.set(groups);

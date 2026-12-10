@@ -10,7 +10,7 @@ umask 077
 source_dir="$(realpath "$1")"
 revision="$2"
 [[ "$revision" =~ ^[a-f0-9]{40}$ ]] || { echo 'SHA inválido' >&2; exit 2; }
-for f in tools/repo-mcp/Dockerfile tools/repo-mcp/indexer.mjs tools/repo-mcp/http-server.mjs; do
+for f in tools/repo-mcp/Dockerfile tools/repo-mcp/indexer.mjs tools/repo-mcp/http-server.mjs tools/repo-mcp/sac-report-router.mjs tools/repo-mcp/dataset-evidence-router.mjs; do
   [[ -f "$source_dir/$f" ]] || { echo "Arquivo ausente: $f" >&2; exit 2; }
 done
 command -v docker >/dev/null
@@ -40,7 +40,8 @@ trap cleanup EXIT
 mkdir -p "$context/repos/Painel" "$context/tools/repo-mcp"
 # Tarball de uma revisão fixa; somente o diretório extraído é copiado.
 cp -a "$source_dir/." "$context/repos/Painel/"
-cp "$source_dir/tools/repo-mcp/indexer.mjs" "$source_dir/tools/repo-mcp/http-server.mjs" "$context/tools/repo-mcp/"
+cp "$source_dir/tools/repo-mcp/indexer.mjs" "$source_dir/tools/repo-mcp/http-server.mjs" \
+  "$source_dir/tools/repo-mcp/sac-report-router.mjs" "$source_dir/tools/repo-mcp/dataset-evidence-router.mjs" "$context/tools/repo-mcp/"
 printf '%s\n' '{"repos":[{"name":"Painel","path":"/srv/repos/Painel"}]}' > "$context/registry.json"
 image="vps-code-mcp:$revision"
 docker build -q --build-arg "SOURCE_REVISION=$revision" \

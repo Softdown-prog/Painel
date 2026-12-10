@@ -14,9 +14,11 @@ const HELPER='/usr/local/libexec/vps-panel-terminal-jobs';
 const JOB_ID=/^[a-f0-9]{32}$/;
 const MAX_REPLY=96*1024;
 type State='running'|'completed'|'failed'|'cancelled'|'timed_out';
+export type TerminalReceipt={id:string;state:State;confirmedAt:string;startedAt:string;finishedAt:string|null;
+ exitCode:number|null;output:string;outputOmitted:boolean;truncated:boolean;retentionSeconds:number;retentionMaxJobs:number};
 export type HostJob={id:string;state:State;startedAt:string;finishedAt:string|null;
  exitCode:number|null;output:string;truncated:boolean;durationMs:number;
- error:string|null;fingerprint:string};
+ error:string|null;fingerprint:string;stateConfirmed?:boolean;receipt?:TerminalReceipt|null};
 
 function valid(value:unknown):value is HostJob{
  if(!value||typeof value!=='object'||Array.isArray(value))return false;
@@ -29,10 +31,24 @@ function valid(value:unknown):value is HostJob{
   typeof job.fingerprint==='string'&&/^[a-f0-9]{16}$/.test(job.fingerprint)&&
   (job.exitCode===null||Number.isSafeInteger(job.exitCode))&&
   (job.finishedAt===null||typeof job.finishedAt==='string')&&
-  (job.error===null||typeof job.error==='string');
+  (job.error===null||typeof job.error==='string')&&
+  (job.stateConfirmed===undefined||typeof job.stateConfirmed==='boolean')&&
+  (job.receipt==null||validReceipt(job.receipt,job.id,job.state));
 }
 
-export async function hostRequest(action:'start'|'status'|'current'|'cancel',
+function validReceipt(raw:unknown,id:string,state:State|undefined):boolean{
+ if(!raw||typeof raw!=='object'||Array.isArray(raw))return false;
+ const receipt=raw as Partial<TerminalReceipt>;
+ return receipt.id===id&&receipt.state===state&&typeof receipt.confirmedAt==='string'&&
+  Number.isFinite(Date.parse(receipt.confirmedAt))&&typeof receipt.startedAt==='string'&&
+  (receipt.finishedAt===null||typeof receipt.finishedAt==='string')&&
+  (receipt.exitCode===null||Number.isSafeInteger(receipt.exitCode))&&
+  typeof receipt.output==='string'&&receipt.output.length<=64000&&
+  typeof receipt.outputOmitted==='boolean'&&typeof receipt.truncated==='boolean'&&
+  receipt.retentionSeconds===3600&&receipt.retentionMaxJobs===12;
+}
+
+export async function hostRequest(action:'start'|'status'|'current'|'cancel'|'retire',
  id?:string,command?:string):Promise<Record<string,unknown>>{
  const settings=terminalSshConfig();
  if(!settings.valid)throw Error('A conexão SSH não está configurada.');
@@ -91,13 +107,26 @@ export class PersistentTerminalJobManager {
   const result=await this.request('status',id);
   return this.parse(result);
  }
- async start(command:string):Promise<HostJob|null>{
-  const id=randomBytes(16).toString('hex');
+ async lookup(id:string):Promise<{job:HostJob|null;expired:boolean}>{
+  if(!JOB_ID.test(id))return {job:null,expired:false};
+  const result=await this.request('status',id);
+  const job=this.parse(result);
+  if(job&&job.id!==id)throw Error('Identificador de tarefa inconsistente.');
+  return {job,expired:!job&&result['expired']===true};
+ }
+ async start(command:string,id=randomBytes(16).toString('hex')):Promise<HostJob|null>{
+  if(!JOB_ID.test(id))throw Error('Identificador inválido.');
   const result=await this.request('start',id,command);
   if(result['busy']===true)return null;
   const job=this.parse(result);
   if(!job||job.id!==id)throw Error('Identificador de tarefa inconsistente.');
   return job;
+ }
+ async retireMissing(id:string):Promise<boolean>{
+  if(!JOB_ID.test(id))return false;
+  const result=await this.request('retire',id);
+  if(typeof result['retired']!=='boolean')throw Error('Resposta de verificação inválida.');
+  return result['retired'];
  }
  async cancel(id:string):Promise<HostJob|null>{
   if(!JOB_ID.test(id))return null;
@@ -105,7 +134,7 @@ export class PersistentTerminalJobManager {
   return this.parse(result);
  }
  private parse(value:Record<string,unknown>):HostJob|null{
-  if(value['job']===null||value['notFound']===true)return null;
+  if(value['job']===null||value['notFound']===true||value['expired']===true)return null;
   if(!valid(value['job']))throw Error('Supervisor SSH retornou um estado inválido.');
   return value['job'];
  }

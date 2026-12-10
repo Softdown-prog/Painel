@@ -50,7 +50,7 @@ sudo python3 -I operations/ch_blender_upgrade.py disable --confirm DISABLE:ch-bl
 sudo python3 -I operations/ch_blender_upgrade.py rollback --confirm ROLLBACK:ch-blender
 ```
 
-A instalação mantém enabled=false; ativação é separada e manual. A checagem do ambiente protegido/revisores é responsabilidade do operador; o script não consulta GitHub. Backup root-only em /var/lib/vps-operations/ch-blender-upgrade-v1.json contém política real, não publicar nem enviar como artefato. Rollback conserva bytes originais, não toca audit.sqlite, e recusa alterações concorrentes de política ou módulos. A operação check é somente leitura, não bloqueia tarefas. O instalador não importa imagem nem inicia probe. Ainda não executado na VPS. Testes usam filesystem temporário, baseline real do Git e falhas injetadas. O workflow remoto só existe operacionalmente após merge e habilitação autorizada.
+A instalação mantém enabled=false; ativação é separada e manual. A checagem do ambiente protegido/revisores é responsabilidade do operador; o script não consulta GitHub. Backup root-only em /var/lib/vps-operations/ch-blender-upgrade-v1.json contém política real, não publicar nem enviar como artefato. Rollback conserva bytes originais, não toca audit.sqlite, e recusa alterações concorrentes de política ou módulos. A operação check é somente leitura, não bloqueia tarefas. O instalador não importa imagem nem inicia probe. Ainda não executado na VPS. Testes usam filesystem temporário, fixture imutável do blob real e falhas injetadas; funcionam sem histórico Git. O workflow remoto só existe operacionalmente após merge e habilitação autorizada.
 
 ## Homologação de capacidade — quarta fatia
 
@@ -62,3 +62,27 @@ A operação probe passou a coletar duas fotografias do estado Docker, dentro do
 2. Operador executa check/install do instalador atualizado (5 módulos fixados), mantém gate desabilitado, importa imagem exata pelo mecanismo administrativo autorizado. Confirmar os serviços esperados ativos e saudáveis, inclusive HTTP, antes de enable.
 3. Autorizar workflow manual check; somente com resultado pass executar probe com confirmação. Conferir recibo: exitCode 0, chBlender.status pass, qualification.status pass, mesma contagem de serviços, zero perdas/restarts/alterações, headroom suficiente, cleanup removed-own-container. Repetir a verificação externa de saúde. Guardar o ID e artefato de recibo, sem backup privado.
 4. Em caso de bloqueio ou falha, não repetir automaticamente. Consultar status, investigar causa, desabilitar ou rollback quando autorizado. A homologação real é condição para conectar a fila de sprites; nenhuma promoção automática. A política permanece desabilitada nesta branch.
+
+## Correção do CI geral após integração na main
+
+Runs 47563827140 (Console CI) e 47563827114 (staging) falharam nos nove testes do instalador porque o checkout raso não contém a revisão ancestral. A fixture `operations/fixtures/ch_blender/receiver-baseline.txt` é o blob original 6e006aab188f8444b5d390c39ce5d1eec4145f3b, sem edição e sem execução. Os testes continuam exigindo o mesmo hash; nenhum requisito de segurança do instalador foi alterado. Workflow específico passa a incluir main. Nenhuma alteração de runtime ou instalação na VPS.
+
+## Contrato offline de fontes da fila de criaturas V1
+
+Primeiro asset catalogado: coral-crab, pedido existente coral-crab.geometry-validation.002. Manifesto em `operations/ch_blender_catalog/coral-crab.json`: 13 arquivos, 12 entradas do executor e o pedido, com repositórios públicos e commits exatos, caminhos de origem/destino e blobs Git. Um catálogo por asset. `ch_blender_source_plan.py` valida somente os bytes de dois checkouts locais, sem importar ou executar scripts, baixar fontes, criar staging ou chamar Docker. Retorna SHA-256 do conteúdo, identidade estável independente do run de transporte, SHA do pedido, contagem e `executionAllowed:false`. O hash de conteúdo permite futura deduplicação persistente, ainda não é uma fila. A identidade inclui revisão de fontes e imagem imutável; não substitui fingerprint do cache por host. O catálogo é código confiável revisado, não entrada arbitrária de agente. CI verifica fixtures e checkouts reais fixados; qualquer alteração dos arquivos exige revisão do catálogo. Não habilita endpoint remoto nem modifica os cinco blobs do instalador. A homologação real e a reserva compartilhada de recursos continuam bloqueios. Não enviar caminhos de arquivos nem scripts via broker.
+
+Exemplo local (checkouts já obtidos por operador): `python3 operations/ch_blender_source_plan.py --asset coral-crab --ch-root /caminho/ch --kit-root /caminho/kit`. Nenhum resultado autoriza execução; nenhuma promoção de sprites.
+
+## Fila persistente de planejamento V1 (main)
+
+SQLite dedicado, separado de audit.sqlite, com transações BEGIN IMMEDIATE, unicidade de contentId, histórico na mesma transação, versionamento e identificação do banco. Apenas operador local com diretório privado e checkout confiável. Não instalado na VPS, não integrado ao broker/HTTP/MCP. Não aceita recibo enviado pelo agente: enqueue revalida fontes reais pelo catálogo. Não há worker, claim, lease, retry, estado running/success ou publicação. Todos os pedidos começam blocked por CH_VPS_QUALIFICATION_REQUIRED. Cancelamento terminal e idempotente; mesmo conteúdo cancelado não é recriado. Prioridades high/normal/low, FIFO por sequência dentro da prioridade, alteração explícita sem mudar a posição de chegada. Limites iniciais 128 pendentes e 10000 registros, sem poda automática. List e history paginados; next apenas consulta, não reserva. Criar DB vazio na primeira consulta é permitido. Identidade é de conteúdo revisado, não fingerprint de render por host. Histórico local não é assinatura ou log à prova de administrador. Usar diretório privado (0700) com ancestrais confiáveis, não diretório compartilhado; sem acesso externo ao DB.
+
+Exemplo local, com dois checkouts já obtidos e revisados:
+
+```sh
+mkdir -m 700 -p "$HOME/.ch-blender-planning"
+python3 operations/ch_blender_queue_cli.py --db "$HOME/.ch-blender-planning/queue.sqlite" enqueue --asset coral-crab --ch-root /caminho/ch --kit-root /caminho/kit
+python3 operations/ch_blender_queue_cli.py --db "$HOME/.ch-blender-planning/queue.sqlite" next
+```
+
+Subcomandos get, list, history, priority, cancel e next. Usar contentId retornado para operações individuais. Nenhuma alteração de política ou dos cinco blobs do instalador; CI registra fontes reais duas vezes em SQLite temporário e verifica apenas um registro bloqueado. Antes de habilitar execução: homologar VPS, definir admissão compartilhada, protocolo de staging/artefatos, claim com exclusão de worker, recuperação sem reexecução automática e autenticação de novas operações. Não adicionar estes comandos ao receptor sem revisão.

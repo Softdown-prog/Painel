@@ -11,8 +11,9 @@ const REPOS=[
   {fullName:'Softdown-prog/Painel',branch:'main',workflow:'deploy-vps.yml'},
   {fullName:'Softdown-prog/alpha',branch:'main',workflow:'panel-app-build.yml'}
 ];
-async function fixture(page,{history=[],historyError=false,runError=false,repositoryError=false}={}){
-  const state={history,historyError,runError,repositoryError,requests:[]};
+async function fixture(page,{history=[],historyError=false,runError=false,repositoryError=false,
+  monitoredRepositories=undefined,checks=[],runs={}}={}){
+  const state={history,historyError,runError,repositoryError,checks,runs,requests:[]};
   await page.route('**/api/**',async route=>{
     const request=route.request(),path=new URL(request.url()).pathname.slice('/api'.length);
     const method=request.method();
@@ -21,7 +22,7 @@ async function fixture(page,{history=[],historyError=false,runError=false,reposi
     if(method==='GET'&&path==='/session')body={authenticated:true,setupRequired:false};
     else if(method==='GET'&&path==='/repositories'){
       if(state.repositoryError){status=503;body={error:'GitHub repositórios indisponível'};}
-      else body={repositories:REPOS,tokenConfigured:true,allowedOwner:'Softdown-prog'};
+      else body={repositories:REPOS,monitoredRepositories,tokenConfigured:true,allowedOwner:'Softdown-prog'};
     }
     else if(method==='GET'&&path==='/projects')
       body={projects:[{slug:'alpha-app',repository:'Softdown-prog/alpha',
@@ -30,13 +31,16 @@ async function fixture(page,{history=[],historyError=false,runError=false,reposi
     else if(method==='GET'&&path==='/publications'){
       if(state.historyError){status=503;body={error:'Histórico indisponível'};}
       else body={history:state.history};
-    }else if(method==='GET'&&path.endsWith('/runs-all')){
+    }else if(method==='GET'&&path==='/repositories/checks')body={checks:state.checks};
+    else if(method==='GET'&&path.endsWith('/runs-all')){
       if(state.runError){status=503;body={error:'GitHub indisponível'};}
-      else body={runs:[]};
+      else body={runs:state.runs[path.split('/').at(-2)]??[]};
     }else if(method==='GET'&&path==='/panel-version')
       body={current:{state:'running',revision:OTHER}};
     else if(method==='GET'&&path==='/projects/alpha-app/releases')
       body={current:{state:'running',revision:OTHER},candidate:null,backup:null};
+    else if(method==='GET'&&path.endsWith('/runs/821/jobs'))
+      body={jobs:[{id:1,name:'verify',status:'completed',conclusion:'success',executor:'github',steps:[]}]};
     else{status=503;body={error:'Endpoint fora da simulação: '+method+' '+path};}
     await route.fulfill({status,contentType:'application/json',body:JSON.stringify(body)});
   });
@@ -146,4 +150,60 @@ test('um trabalho inválido impede classificação até dos registros válidos n
   await expect(section.getByText('Histórico não confirmado')).toBeVisible();
   await expect(section.locator('.durable-row')).toHaveCount(0);
   await expect(section.getByText('O histórico contém registros desconhecidos ou inválidos;', {exact:false})).toBeVisible();
+});
+
+const TERRANIA='Softdown-prog/Terrania', A7='Softdown-prog/A7-forge-2D-';
+const MONITORED=[...REPOS,{fullName:TERRANIA,branch:'main',workflow:'deploy-vps.yml'},
+  {fullName:A7,branch:'main',workflow:'a7-runtime-validation.yml'}];
+const run=(id,name,options={})=>({id,name,sha:SHA,status:'completed',conclusion:'success',...options});
+test('Visão geral e Publicações espelham verificações e imagens na seção existente',async ({page})=>{
+  const receipt='https://github.com/Softdown-prog/Painel/issues/203#issuecomment-6856767378';
+  const state=await fixture(page,{monitoredRepositories:MONITORED,checks:[
+    {repository:TERRANIA,source:'workspace',status:'failed',sha:OTHER,observedAt:'2026-11-13T08:00:00Z',url:receipt},
+    {repository:A7,source:'a7-ci',status:'passed',sha:SHA,observedAt:'2026-12-09T01:20:00Z',
+      url:'https://github.com/'+A7+'/commit/'+SHA}
+  ],runs:{Terrania:[
+    ...Array.from({length:8},(_,i)=>run(821+i,'CI hospedado '+i)),
+    run(906,'Deploy da API HTTP',{imageFocus:true,image:{target:'http',registry:'passed',transfer:'passed',deploymentVerified:true}})
+  ],'A7-forge-2D-':[run(907,'Verificação do runtime A7')]}});
+  await page.goto('/');
+  const overview=page.getByRole('region',{name:'Publicações e versões dos projetos'});
+  await expect(overview.getByText('terrania-precommit manual na VPS · Validação falhou')).toBeVisible();
+  await page.getByRole('button',{name:'Publicações',exact:true}).click();
+  await expect(page).toHaveURL(/#deployments$/);
+  const terrania=page.getByRole('article').filter({hasText:TERRANIA});
+  const manual=terrania.locator('.vps-check');
+  await expect(manual.locator('code')).toHaveAttribute('title',OTHER);
+  await expect(manual.getByRole('link',{name:'Ver recibo'})).toHaveAttribute('href',receipt);
+  const deploy=terrania.locator('.run').filter({hasText:'Deploy da API HTTP'});
+  await expect(deploy.getByText('Imagem publicada no GHCR')).toBeVisible();
+  await expect(deploy.getByText('Imagem recebida e verificada')).toBeVisible();
+  await expect(deploy.getByText('Implantação verificada nesta execução')).toBeVisible();
+  await expect(deploy.getByText('Sem vínculo com a VPS')).toBeVisible();
+  await expect(deploy.getByRole('link',{name:'Ver execução 906 no GitHub'})).toHaveAttribute('href',
+    'https://github.com/'+TERRANIA+'/actions/runs/906');
+  await expect(terrania.getByRole('link',{name:'Ver execução 906 no GitHub'})).toHaveCount(1);
+  await terrania.locator('.run').filter({hasText:'CI hospedado 0'}).getByRole('button',{name:'Ver etapas +'}).click();
+  await expect(terrania.getByText('Runner hospedado no GitHub',{exact:false})).toBeVisible();
+  const a7=page.getByRole('article').filter({hasText:A7});
+  await expect(a7.getByText('CI independente na VPS · Validação aprovada')).toBeVisible();
+  await expect(a7.getByText('Verificação do runtime A7')).toBeVisible();
+  await expect(a7.getByText('Runtime A7 · Publicação e recebimento da imagem desconhecidos')).toBeVisible();
+  expect(state.requests.every(request=>request.startsWith('GET '))).toBe(true);
+});
+
+test('imagem publicada fica independente de recebimento ou container quando faltam sinais, inclusive no celular',async ({page})=>{
+  const state=await fixture(page,{monitoredRepositories:MONITORED,checks:[
+    {repository:A7,source:'a7-ci',status:'unknown',sha:null,observedAt:null,url:null}
+  ],runs:{Terrania:[run(909,'Terrania Go shadow',{conclusion:'failure',
+    image:{target:'shadow',registry:'passed',transfer:'unknown'}})]}});
+  await page.setViewportSize({width:320,height:720});
+  await open(page);
+  const terrania=page.getByRole('article').filter({hasText:TERRANIA});
+  await expect(terrania.getByText('Imagem publicada no GHCR')).toBeVisible();
+  await expect(terrania.getByText('Recebimento da imagem desconhecido',{exact:true})).toBeVisible();
+  await expect(terrania.getByText('Revisão ativa desconhecida')).toBeVisible();
+  await expect(page.getByText('CI independente na VPS · Estado da validação desconhecido')).toBeVisible();
+  expect(await page.evaluate(()=>document.documentElement.scrollWidth)).toBeLessThanOrEqual(321);
+  expect(state.requests.every(request=>request.startsWith('GET '))).toBe(true);
 });

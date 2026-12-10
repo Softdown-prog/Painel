@@ -1,0 +1,110 @@
+{
+  "contract": "PANEL_CH_BLENDER_SOURCE_PLAN_V1",
+  "profile": "terrania",
+  "assetId": "coral-crab",
+  "jobId": "coral-crab.geometry-validation.002",
+  "sources": {
+    "ch": {
+      "repository": "Softdown-prog/Ch_blender",
+      "commit": "5db3ad87b1a584d4b3945c9cf810173e2981048d"
+    },
+    "kit": {
+      "repository": "Softdown-prog/Terrania",
+      "commit": "fcf46d2efde4c8b6a37fc62d58a0019ae914f3d5"
+    }
+  },
+  "files": [
+    {
+      "source": "ch",
+      "path": "tools/terrania/bake_jobs/coral-crab.geometry-validation.002.job.json",
+      "target": "request.json",
+      "blob": "8af5015b83e21d2d75623b13fac3c7aaa851207a",
+      "bytes": 208
+    },
+    {
+      "source": "ch",
+      "path": "tools/terrania/bake_request.py",
+      "target": "src/bake_request.py",
+      "blob": "b2e7bab0828b578020f121edadaed8fcfeb93bea",
+      "bytes": 3582
+    },
+    {
+      "source": "ch",
+      "path": "tools/terrania/frame_cache.py",
+      "target": "src/frame_cache.py",
+      "blob": "7f62f5fa0cd4d157a8b5581aa5c917b69237a3a5",
+      "bytes": 6226
+    },
+    {
+      "source": "ch",
+      "path": "tools/terrania/geometry_contract.py",
+      "target": "src/geometry_contract.py",
+      "blob": "673b52f1bc4921eca4c04634357fba28e248e018",
+      "bytes": 1550
+    },
+    {
+      "source": "ch",
+      "path": "tools/terrania/geometry_preflight.py",
+      "target": "src/geometry_preflight.py",
+      "blob": "a9cd195089bf1df3fb8b1361a9e29be6c02db042",
+      "bytes": 5062
+    },
+    {
+      "source": "ch",
+      "path": "tools/terrania/handoffs/coral-crab/coral-crab.recipe.json",
+      "target": "src/recipes/coral-crab.recipe.json",
+      "blob": "cd1127cc6f2f5b37602c5a8828b5170133c3bc68",
+      "bytes": 1614
+    },
+    {
+      "source": "ch",
+      "path": "tools/terrania/handoffs/coral-crab/coral_crab.py",
+      "target": "src/coral_crab.py",
+      "blob": "e0557766e3a82b9bbd816620a9dc72ca01a33528",
+      "bytes": 3244
+    },
+    {
+      "source": "ch",
+      "path": "tools/terrania/render_sheet.py",
+      "target": "src/render_sheet.py",
+      "blob": "62c8de8b140b433ea195dc7646f06cac0364a882",
+      "bytes": 6882
+    },
+    {
+      "source": "ch",
+      "path": "tools/terrania/runtime_contract.py",
+      "target": "src/runtime_contract.py",
+      "blob": "3c45636db490a469a3b3e5dbc8ad77ea6b80f013",
+      "bytes": 2327
+    },
+    {
+      "source": "ch",
+      "path": "tools/terrania/visual_audit.py",
+      "target": "src/visual_audit.py",
+      "blob": "69fde0f24f19701b7bb88847410c343d3674119a",
+      "bytes": 5250
+    },
+    {
+      "source": "kit",
+      "path": "scripts/sprites3d/build_atlas.py",
+      "target": "src/build_atlas.py",
+      "blob": "ba8fd3da9e3befa447fa7c2db4a412f56d1d998e",
+      "bytes": 1861
+    },
+    {
+      "source": "kit",
+      "path": "scripts/sprites3d/kit.py",
+      "target": "src/kit.py",
+      "blob": "728bd147889a1505f86c9989b4872e546dffa19b",
+      "bytes": 16271
+    },
+    {
+      "source": "kit",
+      "path": "scripts/sprites3d/studio/terrania_creature_studio_v1.json",
+      "target": "src/studio/terrania_creature_studio_v1.json",
+      "blob": "3937b6cc61acd4e51ca35dfb0ff15634d3db977a",
+      "bytes": 1618
+    }
+  ],
+  "promotion": "candidate-not-approved"
+}

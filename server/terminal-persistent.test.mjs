@@ -69,3 +69,38 @@ test('source sends script over SSH stdin, not command line or journald',()=>{
  assert.match(host,/--property=RuntimeMaxSec=1800/);
  assert.doesNotMatch(host,/shell=True/);
 });
+
+test('history receipt lookup does not return unfiltered output or error',async()=>{
+ const receipt={id,state:'completed',confirmedAt:'2026-12-09T00:00:20Z',startedAt:job.startedAt,
+  finishedAt:'2026-12-09T00:00:20Z',exitCode:0,output:'OK',outputOmitted:true,truncated:false,retentionSeconds:3600,retentionMaxJobs:12};
+ const hostJob={...job,state:'completed',finishedAt:receipt.finishedAt,exitCode:0,output:'OK\nFAKE_SECRET',error:'private diagnostic',receipt};
+ const manager=new PersistentTerminalJobManager(async()=>({job:hostJob}));
+ let actual;
+ await handleSshTerminalJobRoute({url:'/terminal/ssh/jobs/'+id+'?receipt=1',method:'GET'},{},{manager,enabled:true,configured:true,body:async()=>({}),send:(_res,status,data)=>{actual={status,data};}});
+ assert.equal(actual.status,200);assert.deepEqual(actual.data.job.receipt,receipt);
+ assert.equal(actual.data.job.output,'OK');assert.doesNotMatch(JSON.stringify(actual),/FAKE_SECRET|private diagnostic/);
+});
+
+test('retirement asks the host to veto the old ID, never sending shell text',async()=>{
+ const calls=[];
+ const manager=new PersistentTerminalJobManager(async(...args)=>{calls.push(args);return {retired:true};});
+ let actual;
+ await handleSshTerminalJobRoute({url:'/terminal/ssh/jobs/'+id+'/retire',method:'POST'},{},{
+  manager,enabled:true,configured:true,body:async()=>{throw Error('body should not be read');},
+  send:(_res,status,data)=>{actual={status,data};}
+ });
+ assert.deepEqual(actual,{status:200,data:{retired:true}});
+ assert.deepEqual(calls,[['retire',id]]);
+});
+
+test('an outdated or unavailable host helper cannot release the browser guard',async()=>{
+ for(const host of [async()=>({job:null}),async()=>{throw Error('SSH offline');}]){
+  let actual;
+  await handleSshTerminalJobRoute({url:'/terminal/ssh/jobs/'+id+'/retire',method:'POST'},{},{
+   manager:new PersistentTerminalJobManager(host),enabled:true,configured:true,
+   body:async()=>({}),send:(_res,status,data)=>{actual={status,data};}
+  });
+  assert.equal(actual.status,503);
+  assert.notEqual(actual.data.retired,true);
+ }
+});

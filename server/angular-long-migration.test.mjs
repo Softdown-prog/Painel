@@ -28,7 +28,16 @@ test('Angular terminal uses authenticated background SSH job endpoints and confi
  assert.match(code,/stopJob/);
  assert.match(html,/\(click\)="execute\(\)"/);
  assert.match(code,/credentials:'same-origin'/);
- assert.doesNotMatch(code,/localStorage|sessionStorage|x-panel-edge-key/);
+ assert.doesNotMatch(code,/sessionStorage|x-panel-edge-key/);
+ // Persist only history IDs, confirmed state/time, and one detached ID.
+ const writes=code.split('\n').filter(line=>line.includes('localStorage.setItem('));
+ const detachedWrite='localStorage.setItem(DETACHED_KEY,id);';
+ assert.ok(writes.length>=3);
+ assert.equal(writes.filter(line=>line.trim()===detachedWrite).length,1);
+ assert.ok(writes.filter(line=>line.trim()!==detachedWrite).every(line=>/localStorage\.setItem\((HISTORY_KEY|TerminalComponent\.META_KEY),JSON\.stringify\((ids|bounded|this\.readHistory\(\))\)\)/.test(line)));
+ const detachMethod=code.slice(code.indexOf('async detachMissing'),code.indexOf('async releaseMissing'));
+ assert.match(detachMethod,/!ID\.test\(id\)[\s\S]*localStorage\.setItem\(DETACHED_KEY,id\)/);
+ assert.match(code,/all\[job\.id\]=\{state:job\.state,at\}/);
 });
 test('Revisions restrict cleanup to known API with explicit typing confirmation',()=>{
  const code=read('angular/src/revisions.component.ts');
@@ -64,5 +73,6 @@ test('SSH terminal requires the exact confirmed command, including multiline whi
  assert.match(src,/this\.pollInFlightEpoch===epoch/);
  assert.match(src,/ngOnDestroy\(\):void/);
  assert.match(template,/\(input\)="updateCommand\(\$event\)"/);
- assert.doesNotMatch(src+template,/localStorage|sessionStorage/);
+ assert.doesNotMatch(src+template,/sessionStorage|localStorage\.setItem\([^\n]*(?:command\(|job\.output|this\.output\(|password|credential)/i);
+ assert.match(src,/this\.remember\(id\)[\s\S]*?'POST',\{command:value,requestId:id\}/);
 });
