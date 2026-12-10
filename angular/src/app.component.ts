@@ -1,4 +1,5 @@
 import { Component, ElementRef, HostListener, OnInit, OnDestroy, ViewChild, computed, signal } from '@angular/core';
+import { TrainingLabComponent } from './training-lab.component';
 import { TaskNavigationComponent } from './task-navigation.component';
 import { DeploymentsComponent } from './deployments.component';
 import { AppsComponent } from './apps.component';
@@ -23,12 +24,12 @@ import {readPanelApiObject,sessionHttpFailure,sessionDiagnostic,SessionRequestEr
 @Component({
   selector: 'panel-app',
   standalone: true,
-  imports: [TaskNavigationComponent, DeploymentsComponent, AppsComponent, GithubProjectsComponent, TerminalComponent, AgentsComponent, RevisionsComponent, PostgresComponent, DomainsComponent, TrafficComponent, SecretsComponent, SettingsComponent, LegacyServicesComponent, SiteDetailComponent, InfrastructureComponent],
+  imports: [TrainingLabComponent, TaskNavigationComponent, DeploymentsComponent, AppsComponent, GithubProjectsComponent, TerminalComponent, AgentsComponent, RevisionsComponent, PostgresComponent, DomainsComponent, TrafficComponent, SecretsComponent, SettingsComponent, LegacyServicesComponent, SiteDetailComponent, InfrastructureComponent],
   templateUrl: './app.component.html',
   styleUrl: './app.component.css'
 })
 export class AppComponent implements OnInit,OnDestroy {
-  readonly page = signal<'overview' | 'containers' | 'deployments' | 'apps' | 'projects' | 'terminal' | 'agents' | 'revisions' | 'database' | 'domains' | 'traffic' | 'secrets' | 'settings' | 'site' | 'infrastructure'>('overview');
+  readonly page = signal<'overview' | 'containers' | 'deployments' | 'apps' | 'projects' | 'terminal' | 'agents' | 'revisions' | 'database' | 'domains' | 'traffic' | 'secrets' | 'settings' | 'site' | 'infrastructure' | 'training'>('overview');
   readonly selectedSiteSlug=signal<string|null>(null);
   readonly menuOpen = signal(false);
   @ViewChild('sidebarPanel') sidebarPanel?:ElementRef<HTMLElement>;
@@ -191,7 +192,7 @@ export class AppComponent implements OnInit,OnDestroy {
         hash === 'deployments' || hash === 'apps' || hash === 'projects' ||
         hash === 'terminal' || hash === 'agents' || hash === 'revisions' ||
         hash === 'database' || hash === 'domains' || hash === 'traffic' ||
-        hash === 'secrets' || hash === 'settings' || hash === 'infrastructure') this.page.set(hash);
+        hash === 'secrets' || hash === 'settings' || hash === 'infrastructure' || hash === 'training') this.page.set(hash);
     else this.page.set('overview');
   }
 
@@ -488,7 +489,7 @@ export class AppComponent implements OnInit,OnDestroy {
     }finally{if(epoch===this.authEpoch&&!this.destroyed)this.loading.set(false);}
   }
 
-  selectPage(page: 'overview' | 'containers' | 'deployments' | 'apps' | 'projects' | 'terminal' | 'agents' | 'revisions' | 'database' | 'domains' | 'traffic' | 'secrets' | 'settings' | 'infrastructure'): void {
+  selectPage(page: 'overview' | 'containers' | 'deployments' | 'apps' | 'projects' | 'terminal' | 'agents' | 'revisions' | 'database' | 'domains' | 'traffic' | 'secrets' | 'settings' | 'infrastructure' | 'training'): void {
     if(this.signedIn())this.resumeAvailable.set(TerminalComponent.hasStoredTask());
     this.page.set(page);
     this.menuOpen.set(false);

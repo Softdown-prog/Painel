@@ -1,0 +1,40 @@
+<section class="lab" aria-label="Central de treinamento">
+ <p>Datasets, fila e checkpoints na VPS. Consultar esta tela não inicia nem cancela treinamentos.</p>
+ <nav aria-label="Ferramenta de treinamento">
+  <button type="button" [attr.aria-pressed]="source()==='dataset-forge'" (click)="change('dataset-forge')">Asset Data Forge</button>
+  <button type="button" [attr.aria-pressed]="source()==='asset-forge-2d'" (click)="change('asset-forge-2d')">Asset Forge 2D</button>
+  <button type="button" (click)="refresh()" [disabled]="authLost()">Atualizar leitura</button>
+ </nav>
+ @if(issue()){<p role="status" class="warning">{{issue()}}</p>}
+ @if(snapshot();as s){
+  <p>Última leitura da fonte: {{format(s.observedAt)}}</p>
+  <div class="totals"><div><strong>{{s.jobCount}}</strong> tarefas</div><div><strong>{{s.datasetCount}}</strong> datasets</div><div><strong>{{s.modelCount}}</strong> checkpoints registrados</div></div>
+  @if(s.invalidCount){<p class="warning">{{s.invalidCount}} registros inválidos na origem.</p>}
+  <h2>Fila e histórico de treinamento</h2>
+  @if(!s.jobs.length){<p>Nenhuma tarefa registrada na fonte consultada.</p>}
+  @for(j of s.jobs;track j.id){
+   <article>
+    <button type="button" class="job" [attr.aria-expanded]="selected()===j.id" (click)="selected.set(selected()===j.id?null:j.id)">{{j.id}} — {{state(j)}}</button>
+    <p>{{j.operation==='train'?'Treinamento':'Geração de dataset'}} · {{j.datasetId}} · {{label(j.phase)}}</p>
+    @if(j.done!==null&&j.total!==null&&j.total>0){<progress [value]="j.done" [max]="j.total" [attr.aria-label]="'Progresso da etapa de '+j.id"></progress><span> {{j.done}} / {{j.total}} da etapa</span>}
+    @if(selected()===j.id){<p>Última atualização da tarefa: {{format(j.updatedAt)}}. Checkpoint solicitado: {{j.runId??'Não se aplica'}}.</p>}
+   </article>
+  }
+  @if(s.jobCount>s.jobs.length){<p>Exibindo as 200 tarefas mais recentes.</p>}
+  <h2>Datasets disponíveis</h2>
+  @if(!s.datasets.length){<p>Nenhum dataset registrado.</p>}
+  @for(d of s.datasets;track d.id){<article><strong>{{d.id}}</strong><p>{{d.kind??'Categoria não informada'}} · {{format(d.completedAt)}}</p>
+   @if(d.splits;as splits){<p>Treino: {{splits['train']??'—'}} · Validação: {{splits['validation']??'—'}} · Teste: {{splits['test']??'—'}}</p>}
+  </article>}
+  @if(s.datasetCount>s.datasets.length){<p>Exibindo 200 registros.</p>}
+  <h2>Checkpoints registrados</h2>
+  <p>Os hashes abaixo vêm do catálogo; não representam verificação atual dos pesos nem aprovação artística.</p>
+  @if(!s.models.length){<p>Nenhum checkpoint registrado.</p>}
+  @for(m of s.models;track m.id){<article><strong>{{m.id}}</strong><p>Dataset: {{m.datasetId}} · {{m.kind??'Categoria não informada'}} · {{format(m.completedAt)}}</p>
+   <p>SHA-256 dos pesos: <code>{{m.weightsSha256??'Não informado'}}</code></p><p>{{m.promotionApproved?'Promoção registrada na origem':'Sem promoção registrada'}}</p>
+  </article>}
+  @if(s.modelCount>s.models.length){<p>Exibindo 200 registros.</p>}
+ }@else if(!issue()){<p role="status">Consultando a fonte de treinamento…</p>}
+ <h2>Métricas e execução</h2>
+ <p>Loss, prévias verificadas e início de novos treinos ainda não estão integrados nesta versão. Use o gerenciador autorizado existente. A tela não oferece shell, downloads de pesos ou comandos arbitrários.</p>
+</section>
