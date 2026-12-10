@@ -23,4 +23,4 @@ jobs:
         run: |
           bash -n tools/repo-mcp/install-vps-from-source.sh
           bash tools/repo-mcp/make-image-context.sh "$RUNNER_TEMP/code-context"
-          node --input-type=module -e 'await import("file://" + process.argv[1])' "$RUNNER_TEMP/code-context/tools/repo-mcp/http-server.mjs"
+          node --input-type=module -e 'await import("file://" + process.argv[2])' module-check "$RUNNER_TEMP/code-context/tools/repo-mcp/http-server.mjs"
