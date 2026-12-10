@@ -1,0 +1,20 @@
+# Central de treinamento — fase 1, candidata
+
+Menu autenticado: **Treinamento de modelos** (`/angular/#training`). A tela consulta a cada cinco segundos, mantém a última leitura durante falha e descarta dados na perda da sessão. IDs pertencem ao gerenciador original. Não existe fila adicional, notebook arbitrário, deploy, treino ou promoção automática.
+
+## Fonte real e configuração (não aplicada)
+
+Asset Data Forge (A7-dataset-) possui uma API Flask com GET /api/v1/jobs e GET /api/v1/catalog (a7_dataset/panel.py), fila SQLite e registros imutáveis de dataset e modelo. O Painel consulta somente esses dois endpoints, por origem e token definidos pelo operador no backend: PANEL_DATASET_FORGE_ORIGIN e PANEL_DATASET_FORGE_TOKEN. Configure uma origem interna em rede privada autorizada ou HTTPS e use o mecanismo de segredos da instalação; nunca exponha token ao navegador ou Git. Não passar a origem por requisição do cliente. Não abrir portas nem criar serviço nesta fase. Confirmar que a API alcança a biblioteca de produção correta e que os GETs não produzem efeitos laterais.
+
+Asset Forge 2D tem entrada separada no registro de fontes, com PANEL_ASSET_FORGE_ORIGIN e PANEL_ASSET_FORGE_TOKEN, mas exige um adaptador **compatível com os mesmos contratos de leitura**; sua implementação e endpoint real ainda não foram confirmados. Manter desabilitado até homologar. Não apontar ambos para a mesma fila fingindo origens independentes. Não editar outros repositórios nesta frente.
+
+Dados exibidos: IDs, estado, etapa, progresso por etapa, horário, catálogo, splits se presentes e hashes registrados. Uma etapa sem progresso recente não prova que o processo parou. A API não verifica o conteúdo dos pesos, nem mostra erro bruto, caminhos, dados privados, segredos ou logs arbitrários. Respostas com mais de 2 MB ou 2000 registros são recusadas; até 200 registros por coleção na interface. A API de origem atual ainda lista o catálogo inteiro; paginação upstream é próxima fase.
+
+## Próximos incrementos
+
+- Confirmar a origem/API existente e o MCP autorizado dos dois projetos. Reaproveitar observability.py para loss por época, métricas de validação, recursos por execução e previews vinculados a hashes. Diferenciar relatórios de treino real de smoke e não expor pesos.
+- Adicionar formulários tipados de geração e treino com confirmação, idempotência persistente por execução, auditoria por agente, verificação de recursos, trava/admissão compartilhada e retomada por ID. Não criar shell nem dar Docker ao navegador.
+- Integrar biblioteca visual e datasets versionados, sem promoção ou sincronização automática; checkpoints ficam no host/backup existentes.
+- Homologar com origem autorizada, leitura de um job real já existente, desconexão/502, recuperação do mesmo ID, sessão expirada, nenhum POST. Acompanhar sem iniciar treino de produção. Somente depois discutir implantação.
+
+Testes automatizados de projeção/GET adicionados. CI e homologação real pendentes; não alterada VPS.

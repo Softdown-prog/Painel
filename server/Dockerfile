@@ -14,7 +14,7 @@ COPY api.mjs github.ts apps.ts projects.ts hosted-projects.ts releases.ts image-
 # Authenticated administrative routes and their transitive SSH job manager dependencies.
 COPY infrastructure.ts terminal-jobs.ts terminal-persistent.ts agents.ts ./
 COPY agent-operations.ts agent-github.ts ./
-COPY deployment-checks.ts local-ci.ts ./
+COPY deployment-checks.ts local-ci.ts training-lab.ts ./
 COPY check-api-connection.mjs ./
 COPY database-admin.ts ./
 COPY native-runtime.mjs native-runtime-smoke.mjs ./

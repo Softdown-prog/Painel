@@ -1,5 +1,5 @@
 /** Read-only navigation catalog. Every route already exists in the authenticated shell. */
-export type PanelTaskRoute='overview'|'containers'|'apps'|'projects'|'terminal'|'deployments'|'agents'|'infrastructure'|'database'|'revisions'|'domains'|'traffic'|'secrets'|'settings';
+export type PanelTaskRoute='overview'|'containers'|'apps'|'projects'|'terminal'|'deployments'|'agents'|'infrastructure'|'database'|'revisions'|'domains'|'traffic'|'secrets'|'settings'|'training';
 export type PanelTask={route:PanelTaskRoute;label:string;description:string;keywords:string;next:string};
 export const PANEL_TASKS:readonly PanelTask[]=[
  {route:'terminal',label:'Recuperar ou executar tarefa SSH',description:'Terminal VPS: consultar o mesmo ID, saída e último estado confirmado.',keywords:'502 timeout erro conexão comando linux bash script shell histórico logs dot reconectar',next:'Confira a execução anterior antes de confirmar um novo comando.'},
@@ -9,6 +9,7 @@ export const PANEL_TASKS:readonly PanelTask[]=[
  {route:'deployments',label:'Consultar CI e publicações',description:'Publicações: consultar workflows, verificações e evidências de implantação.',keywords:'ci deploy actions build testes release publicação workflow',next:'Diferencie resultado de CI de implantação confirmada na VPS.'},
  {route:'apps',label:'Administrar sites e aplicações',description:'Sites e apps: consultar aplicações gerenciadas, registros e controles autorizados.',keywords:'site app aplicação logs registros reiniciar parar iniciar',next:'Abra a aplicação correta e revise qualquer confirmação antes de alterar.'},
  {route:'agents',label:'Acompanhar agentes e operações',description:'Agentes Codex: consultar operações e monitoramento disponíveis.',keywords:'codex agente worker tarefa fila execução',next:'Use os estados retornados pelo serviço; não presuma conclusão.'},
+ {route:'training',label:'Acompanhar treinamento de modelos',description:'Asset Data Forge e Asset Forge 2D: fila, datasets e checkpoints.',keywords:'treino treinamento modelo loss pesos dataset imagem colab checkpoint',next:'Selecione a fonte e confira o horário da leitura. Não repita tarefas após uma falha de conexão.'},
  {route:'database',label:'Consultar PostgreSQL',description:'Acessar a área de administração de bancos de dados.',keywords:'postgres postgresql sql database banco tabela',next:'Confira o banco selecionado antes de qualquer alteração.'},
  {route:'infrastructure',label:'Consultar clusters e MCP',description:'Ver integrações de infraestrutura disponíveis no painel.',keywords:'mcp cluster servidor ferramenta integração',next:'Confirme a configuração e o estado informado.'},
  {route:'revisions',label:'Ver revisões e espaço',description:'Consultar imagens antigas e espaço ocupado.',keywords:'revisão disco limpeza imagem docker espaço',next:'Consulte o relatório antes de confirmar uma limpeza.'},

@@ -22,6 +22,7 @@ import { inspectDeployedServices, runDeploymentStatus } from './deploy-verificat
 import { legacySoftloadEntries } from './legacy-softload-profile.ts';
 import { cachedPublicHealth } from './deploy-public-health.mjs';
 import {handleLocalCi} from './local-ci.ts';
+import {handleTrainingLab} from './training-lab.ts';
 import { readFileSync, writeFileSync, renameSync, unlinkSync, mkdirSync, existsSync, statfsSync } from 'node:fs';
 import { randomBytes, scryptSync, timingSafeEqual } from 'node:crypto';
 import { totalmem, freemem, loadavg, cpus } from 'node:os';
@@ -212,6 +213,7 @@ async function handler(req, res) {
   }
   if (!session(req)) return send(res, 401, { error: 'Sessão necessária' });
   if (handleLocalCi(req,res,send)) return;
+  if (await handleTrainingLab(req,res,send)) return;
   if (path === '/runtime' && req.method === 'GET') return send(res, 200,
     { node: process.versions.node, native: await nativeRuntime.probe(),
       resourceLimitsEnforcedBy: 'docker-cgroups' });
