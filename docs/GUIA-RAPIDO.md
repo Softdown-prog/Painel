@@ -73,3 +73,7 @@ Se o navegador perder o histórico, abra **Retomar última tarefa** mesmo em um 
 
 ### CI local ao vivo
 Em Publicações, consulte CI local ao vivo — Asset Forge 2D. É uma visão somente leitura do worker independente: abra uma tentativa para ver etapas, logs filtrados e resumo. O estado anterior permanece identificado durante falha de conexão; um commit sem execução registrada não passou. Não confundir com GitHub Actions. A projeção v2 ainda precisa de homologação e implantação autorizadas na VPS.
+
+### Git próprio na VPS (em desenvolvimento)
+
+Primeira fase: Git privado para guardar código, clonar, enviar commits e consultar versões sem GitHub. Ainda não há tela nem repositórios ativos na VPS. A instalação e validação do SSH são separadas; não troque os remotos atuais. Veja [Git próprio — fase 1](../operations/local_git/README.md).
