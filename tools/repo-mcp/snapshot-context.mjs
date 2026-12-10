@@ -104,7 +104,7 @@ export async function prepareMcpSnapshotContext({workspace,output}){
    repos.push({name:entry.name,repository:entry.repository,source_sha:sha,
     files,bytes,ignored});
   }
-  for(const name of ['indexer.mjs','http-server.mjs','sac-report-router.mjs']){
+  for(const name of ['indexer.mjs','http-server.mjs','sac-report-router.mjs','dataset-evidence-router.mjs']){
    const source=join(root,'tools','repo-mcp',name);
    const content=await readFile(source);
    if(!content.length||content.length>FILE_MAX)invalid();
