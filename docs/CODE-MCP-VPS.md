@@ -115,3 +115,7 @@ codex mcp list
 O token da VPS fica em `/etc/vps-operations/code-mcp-token`, com acesso administrativo restrito. Não publicá-lo no GitHub, issue, log ou página do painel. Para conectar um cliente externo, é preciso provisionar o segredo no cliente por meio seguro e garantir que ele esteja no ambiente do processo Codex.
 
 **O token de execução de `cloudflared` em `/etc/softload-panel/tunnel-token` não é um token administrativo da API Cloudflare.** A rota de publicação é configurada separadamente no Dashboard (Networking > Tunnels > túnel existente > Routes > Add route > Published application), hostname exclusivo e Service URL `http://code-mcp-bridge:8789`. Não modificar os hostnames existentes. O hostname público também pode exigir autorização adicional via Cloudflare Access, desde que o cliente suporte o método configurado.
+
+## A7 Dataset Forge
+
+Veja [consulta de evidências e cadastro do código do Dataset Forge no MCP existente](A7_DATASET_CODE_MCP.md).
