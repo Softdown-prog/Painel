@@ -1,3 +1,7 @@
+### 2026-12-10 — Treinamento: submissão tipada opt-in (main)
+
+Base `9129438` com cinco workflows verdes. Formulário e confirmação, POST restrito Dataset Forge e consulta pelo mesmo ID, registro original sem novo runner; flag desabilitada por padrão, limites conservadores de formulário e teste de transporte/recusa/ID. Worker e admissão global não homologados: não habilitar ainda. Deploy anterior `48663980340` falhou `host_key_verification_failed`; nenhuma tentativa de contornar SSH. Sem treino real, alterações manuais de VPS ou containers. CI novo pendente. Ver [guia](TRAINING-LAB.md).
+
 ### 2026-12-10 — Central de treinamento: busca e regressão de recuperação (main)
 
 PR #220 integrado em `a72c80b47c0a`, 9/9 checks aprovados. Busca local por ID de tarefa/dataset/checkpoint e testes Playwright específicos de 502, recuperação do mesmo ID, troca de fonte, mobile, perda de sessão e somente GET. CI do incremento pendente. Métricas existem no CLI de observabilidade, não na API HTTP atual do Dataset Forge. Não alterados treinadores, infraestrutura ou produção diretamente; publicação e homologação real separadas.

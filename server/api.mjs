@@ -213,7 +213,7 @@ async function handler(req, res) {
   }
   if (!session(req)) return send(res, 401, { error: 'Sessão necessária' });
   if (handleLocalCi(req,res,send)) return;
-  if (await handleTrainingLab(req,res,send)) return;
+  if (await handleTrainingLab(req,res,send,undefined,undefined,body)) return;
   if (path === '/runtime' && req.method === 'GET') return send(res, 200,
     { node: process.versions.node, native: await nativeRuntime.probe(),
       resourceLimitsEnforcedBy: 'docker-cgroups' });

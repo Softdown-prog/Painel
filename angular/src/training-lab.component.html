@@ -1,8 +1,8 @@
 <section class="lab" aria-label="Central de treinamento">
  <p>Datasets, fila e checkpoints na VPS. Consultar esta tela não inicia nem cancela treinamentos.</p>
  <nav aria-label="Ferramenta de treinamento">
-  <button type="button" [attr.aria-pressed]="source()==='dataset-forge'" [disabled]="authLost()" (click)="change('dataset-forge')">Asset Data Forge</button>
-  <button type="button" [attr.aria-pressed]="source()==='asset-forge-2d'" [disabled]="authLost()" (click)="change('asset-forge-2d')">Asset Forge 2D</button>
+  <button type="button" [attr.aria-pressed]="source()==='dataset-forge'" [disabled]="authLost()||sending()" (click)="change('dataset-forge')">Asset Data Forge</button>
+  <button type="button" [attr.aria-pressed]="source()==='asset-forge-2d'" [disabled]="authLost()||sending()" (click)="change('asset-forge-2d')">Asset Forge 2D</button>
   <button type="button" (click)="refresh()" [disabled]="authLost()">Atualizar leitura</button>
  </nav>
  @if(issue()){<p role="status" class="warning">{{issue()}}</p>}
@@ -38,6 +38,20 @@
   </article>}
   @if(s.modelCount>s.models.length){<p>Exibindo 200 registros.</p>}
  }@else if(!issue()){<p role="status">Consultando a fonte de treinamento…</p>}
+ <h2>Solicitar treinamento</h2>
+ @if(source()==='dataset-forge'&&!authLost()){
+  @if(pending()){<p role="status" class="warning">ID pendente: {{pending()}}. Consulte a mesma tarefa; não envie novamente.</p>}
+  @if(submitMessage()){<p role="status">{{submitMessage()}}</p>}
+  @if(snapshot()?.submissionEnabled===true){
+   <p>Inclui uma tarefa na fila original. O worker autorizado executa quando houver capacidade; entrar na fila não significa que o treinamento iniciou.</p>
+   <label>Dataset<select [value]="dataset()" (change)="edit('dataset',$event)" [disabled]="sending()||!!pending()"><option value="">Selecione um dataset</option>@for(d of eligible();track d.id){<option [value]="d.id">{{d.id}}</option>}</select></label>
+   <label>Épocas<input type="number" min="1" max="1000" [value]="epochs()" (input)="edit('epochs',$event)" [disabled]="sending()||!!pending()" /></label>
+   <label>Tamanho do lote<input type="number" min="1" max="256" [value]="batchSize()" (input)="edit('batchSize',$event)" [disabled]="sending()||!!pending()" /></label>
+   <label>Threads de CPU<input type="number" min="1" max="2" [value]="threads()" (input)="edit('threads',$event)" [disabled]="sending()||!!pending()" /></label>
+   <button type="button" [disabled]="!canPrepare()" (click)="prepare()">Preparar treinamento</button>
+   @if(proposal();as p){<article><p>Confirmar: {{p.dataset}} · {{p.epochs}} épocas · lote {{p.batchSize}} · {{p.threads}} threads.</p><p>ID: {{p.id}}</p><button type="button" [disabled]="!canPrepare()" (click)="submit()">Confirmar e colocar na fila</button> <button type="button" (click)="proposal.set(null)">Cancelar preparação</button></article>}
+  }@else{<p>Envio desabilitado: o operador precisa homologar a origem, o worker e os limites antes de habilitar.</p>}
+ }@else{<p>Envio não disponível para esta fonte.</p>}
  <h2>Métricas e execução</h2>
- <p>Loss, prévias verificadas e início de novos treinos ainda não estão integrados nesta versão. Use o gerenciador autorizado existente. A tela não oferece shell, downloads de pesos ou comandos arbitrários.</p>
+ <p>Loss, prévias verificadas e inicialização do container de treinamento ainda não estão integrados. A solicitação usa a fila existente, sem iniciar um container diretamente. A tela não oferece shell, downloads de pesos ou comandos arbitrários.</p>
 </section>

@@ -25,3 +25,20 @@ test('only fixed authenticated upstream GET reads, no writes or redirects; disco
  await handleTrainingLab({url:'/training/asset-forge-2d',method:'GET'},res,send,()=>({}),fetcher);assert.equal(status,503);assert.equal(body.code,'not_configured');
  await handleTrainingLab({url:'/training/dataset-forge',method:'GET'},res,send,config,async()=>{throw Error('private-value');});assert.equal(status,503);assert.doesNotMatch(JSON.stringify(body),/private-value/);
 });
+
+test('training submission is opt-in, validates exact limits, enqueues once and reads same ID',async()=>{
+ const id='panel-'+'a'.repeat(32),payload={id,dataset:'ds-1',epochs:25,batchSize:64,threads:2,confirm:true};
+ let status,body;const calls=[];const res={setHeader(){}};const send=(_r,s,b)=>{status=s;body=b;};
+ const cfg=()=>({origin:'http://dataset.internal',token:'x'.repeat(32),submit:true});
+ const receipt={...job,id,status:'queued',request:{operation:'train',parameters:{dataset:'ds-1',run:id}}};
+ let fail=false;
+ const fetcher=async(url,opts)=>{calls.push({path:url.pathname,method:opts.method,body:opts.body});if(fail&&opts.method==='POST')throw Error('lost response');return new Response(JSON.stringify(url.pathname.endsWith('catalog')?catalog:receipt),{headers:{'content-type':'application/json'}});};
+ const req={url:'/training/dataset-forge/jobs',method:'POST'};
+ await handleTrainingLab(req,res,send,()=>({...cfg(),submit:false}),fetcher,async()=>payload);assert.equal(status,403);assert.equal(calls.length,0);
+ await handleTrainingLab(req,res,send,cfg,fetcher,async()=>({...payload,threads:3}));assert.equal(status,400);assert.equal(calls.length,0);
+ await handleTrainingLab(req,res,send,cfg,fetcher,async()=>({...payload,dataset:'missing'}));assert.equal(status,409);assert.equal(calls.filter(c=>c.method==='POST').length,0);
+ await handleTrainingLab(req,res,send,cfg,fetcher,async()=>payload);assert.equal(status,202);assert.equal(body.job.id,id);assert.equal(body.job.status,'queued');
+ const post=calls.find(c=>c.method==='POST');assert.deepEqual(JSON.parse(post.body),{id,request:{operation:'train',parameters:{dataset:'ds-1',run:id,epochs:25,batch_size:64,threads:2,seed:729}}});
+ fail=true;await handleTrainingLab(req,res,send,cfg,fetcher,async()=>payload);assert.equal(status,503);assert.equal(body.code,'submission_uncertain');assert.equal(calls.filter(c=>c.method==='POST').length,2);
+ await handleTrainingLab({url:'/training/dataset-forge/jobs/'+id,method:'GET'},res,send,cfg,fetcher);assert.equal(status,200);assert.equal(body.job.id,id);assert.equal(calls.filter(c=>c.method==='POST').length,2);assert.ok(calls.every(c=>!c.path.endsWith('run-next')));
+});
