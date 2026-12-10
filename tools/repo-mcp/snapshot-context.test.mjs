@@ -25,7 +25,7 @@ async function fixture(){
   await symlink('main.ts',join(source,'src','shortcut.ts'));
   if(entry.name==='Painel'){
    await mkdir(join(source,'tools','repo-mcp'),{recursive:true});
-   for(const f of ['indexer.mjs','http-server.mjs','sac-report-router.mjs'])
+   for(const f of ['indexer.mjs','http-server.mjs','sac-report-router.mjs','dataset-evidence-router.mjs'])
     await writeFile(join(source,'tools','repo-mcp',f),
      '// trusted MCP fixture module\nexport const ok = true;\n');
   }
@@ -63,7 +63,7 @@ test('four real repository names yield isolated immutable SHAs and sanitized sna
   assert.equal(JSON.stringify(registry).includes('reportsPath'),false);
   assert.equal(JSON.stringify(report).includes('PASSWORD'),false);
   const imageModules=await readdir(join(output,'tools','repo-mcp'));
-  assert.deepEqual(imageModules,['http-server.mjs','indexer.mjs','sac-report-router.mjs']);
+  assert.deepEqual(imageModules,['dataset-evidence-router.mjs','http-server.mjs','indexer.mjs','sac-report-router.mjs']);
  }finally{await rm(f.root,{recursive:true,force:true});}
 });
 test('wrong GitHub origin fails closed and never leaves a partial output',async()=>{
