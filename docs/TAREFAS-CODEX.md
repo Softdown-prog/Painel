@@ -1,3 +1,7 @@
+### 2026-12-10 — Admissão do worker: verificar fila original (main)
+
+Base `bb5dfe5`. Consulta SQLite somente leitura recusa fila vazia ou tarefa running; teste adicional confirma banco inalterado. Não recupera job nem substitui trava compartilhada com outros consumidores. CI pendente. Sem execução Docker/VPS nesta etapa.
+
 ### 2026-12-10 — Executor de treinamento candidato (main)
 
 Base `593f971`: Console CI falhou no selectOption do novo teste de envio (140 outros testes passaram; conferir log). Campo Dataset recebe label explícito e teste usa combobox. Novo launcher administrativo one-shot reutiliza FIFO SQLite e imagem local imutável, 2 vCPU/2 GiB, trava e admissão de memória/disco, isolamento Docker e recusa de container anterior. Cinco testes Python adicionados à descoberta existente; CI pendente. Sem instalação, sem execução na VPS, sem botão ativo de container; coordenação com consumidores legados e homologação real ainda obrigatórias. Ver TRAINING-LAB.md.

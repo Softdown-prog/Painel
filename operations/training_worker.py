@@ -5,6 +5,7 @@ import os
 from pathlib import Path
 import re
 import shutil
+import sqlite3
 import subprocess
 
 DOCKER = "/usr/bin/docker"
@@ -63,6 +64,19 @@ def docker_read(*args):
                           stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, timeout=15).stdout.strip()
 
 
+def check_queue(path):
+    db = path / "jobs" / "queue.sqlite3"
+    if db.is_symlink() or not db.is_file():
+        raise ValueError("existing queue required")
+    # No write connection, migration, claim, or recovery.
+    with sqlite3.connect(db.as_uri() + "?mode=ro", uri=True, timeout=2) as conn:
+        if conn.execute("SELECT 1 FROM jobs WHERE status='running' LIMIT 1").fetchone():
+            raise ValueError("previous running job requires inspection")
+        if not conn.execute("SELECT 1 FROM jobs WHERE status='queued' LIMIT 1").fetchone():
+            raise ValueError("no queued job")
+    conn.close()
+
+
 def admit(path, image):
     if available_memory() < MEMORY + RESERVE:
         raise ValueError("insufficient available RAM")
@@ -74,6 +88,7 @@ def admit(path, image):
     names = docker_read("container", "ls", "-a", "--format", "{{.Names}}").splitlines()
     if NAME in names:
         raise ValueError("previous worker requires inspection")
+    check_queue(path)
 
 
 def execute(path, uid, gid, image):
@@ -111,7 +126,7 @@ def main():
         rc = execute(path, uid, gid, args.image)
         print("Worker invocation ended; consult original queue for job outcome. Do not retry automatically.")
         return rc
-    except (ValueError, OSError, subprocess.SubprocessError):
+    except (ValueError, OSError, sqlite3.Error, subprocess.SubprocessError):
         print("Worker unavailable or outcome uncertain; inspect original queue and container before another attempt.")
         return 2
 

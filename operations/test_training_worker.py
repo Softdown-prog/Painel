@@ -1,4 +1,6 @@
 import unittest
+import sqlite3
+import tempfile
 from pathlib import Path
 from unittest.mock import patch
 import training_worker as w
@@ -49,3 +51,25 @@ class WorkerTests(unittest.TestCase):
         admit.assert_not_called()
         run.assert_not_called()
         close.assert_called_once_with(42)
+
+    def test_queue_preflight_is_read_only_and_refuses_running_or_empty(self):
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp)
+            (root / "jobs").mkdir()
+            db = root / "jobs" / "queue.sqlite3"
+            with sqlite3.connect(db) as conn:
+                conn.execute("CREATE TABLE jobs(id TEXT, status TEXT)")
+                conn.execute("INSERT INTO jobs VALUES('one','running'),('two','queued')")
+            original = db.read_bytes()
+            with self.assertRaisesRegex(ValueError, "running"):
+                w.check_queue(root)
+            self.assertEqual(original, db.read_bytes())
+            with sqlite3.connect(db) as conn:
+                conn.execute("UPDATE jobs SET status='completed' WHERE id='one'")
+            original = db.read_bytes()
+            w.check_queue(root)
+            self.assertEqual(original, db.read_bytes())
+            with sqlite3.connect(db) as conn:
+                conn.execute("UPDATE jobs SET status='completed'")
+            with self.assertRaisesRegex(ValueError, "no queued"):
+                w.check_queue(root)
