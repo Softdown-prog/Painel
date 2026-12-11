@@ -2,6 +2,10 @@
 
 Base `3a407db3cc59`. Operação fechada somente leitura, OIDC de repo privado, credencial MCP separada, projeção limitada list/report e gate desligado. Sem instalação, sem treino e sem publicação pública. Testes e homologação VPS pendentes; ver [contrato](A7_PRIVATE_EVIDENCE_BRIDGE.md). Arco do Asset Forge tem contrato separado ainda não integrado.
 
+### 2026-12-10 — Histórico de loss por checkpoint (main)
+
+Base `3a407db` com 5 workflows verdes, incluindo Console CI e Pages. Projeção somente leitura de index.json do exportador oficial A7_NEURAL_OBSERVATION_V1, opt-in, limites e hashes cruzados com catálogo; gráfico Angular, tabela de épocas, recuperação 502, testes de rejeição de symlink e divergência. CI novo pendente; fonte real, exportação, overlay, loss ao vivo e homologação VPS pendentes. Sem treino, instalação ou alteração externa. Ver TRAINING-LAB.md.
+
 ### 2026-12-10 — Regressão do controle de treinamento (main)
 
 Base `d84913f`. Playwright cobre perda de resposta, recarga, recibo de execução e POST único; invalidação de leitura concorrente no componente. CI novo pendente; ainda sem instalação real ou treino.

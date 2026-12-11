@@ -1,4 +1,5 @@
 import {Component,OnDestroy,OnInit,computed,signal} from '@angular/core';
+import {TrainingMetricsComponent} from './training-metrics.component';
 import {TrainingWorkerComponent} from './training-worker.component';
 type Source='dataset-forge'|'asset-forge-2d';
 type Job={id:string;operation:string;status:string;phase:string|null;done:number|null;total:number|null;datasetId:string;runId:string|null;updatedAt:string;progressRecent:boolean};
@@ -9,12 +10,14 @@ const PENDING_KEY='panel.training.pending.dataset-forge.v1';
 const TRAIN_ID=/^panel-[a-f0-9]{32}$/;
 type Proposal={id:string;dataset:string;epochs:number;batchSize:number;threads:number;confirm:true};
 const labels:Record<string,string>={queued:'Na fila',running:'Em execução',completed:'Concluído',failed:'Falhou',cancelled:'Cancelado',interrupted:'Interrompido',starting:'Iniciando',load_and_verify:'Verificando dataset',publish:'Salvando resultado',export:'Exportando',generate:'Gerando dados','generate:train':'Gerando treino','generate:validation':'Gerando validação','generate:test':'Gerando teste',train:'Treinamento',training:'Treinamento',epoch:'Época',validation:'Validação',checkpoint:'Checkpoint'};
-@Component({selector:'panel-training-lab',standalone:true,imports:[TrainingWorkerComponent],templateUrl:'./training-lab.component.html',styleUrl:'./training-lab.component.css'})
+@Component({selector:'panel-training-lab',standalone:true,imports:[TrainingWorkerComponent,TrainingMetricsComponent],templateUrl:'./training-lab.component.html',styleUrl:'./training-lab.component.css'})
 export class TrainingLabComponent implements OnInit,OnDestroy{
  readonly source=signal<Source>('dataset-forge');
  readonly snapshot=signal<Snapshot|null>(null);
  readonly issue=signal('');
  readonly selected=signal<string|null>(null);
+ readonly selectedMetrics=signal<string|null>(null);
+ readonly metricsModels=computed(()=>this.source()==='dataset-forge'&&!this.authLost()?(this.snapshot()?.models??[]).filter(m=>m.id===this.selectedMetrics()):[]);
  readonly query=signal('');
  readonly visibleJobs=computed(()=>{
   const q=this.query().trim().toLowerCase();
@@ -75,7 +78,7 @@ export class TrainingLabComponent implements OnInit,OnDestroy{
  private closed=false;
  ngOnInit():void{this.restorePending();void this.refresh();this.timer=setInterval(()=>{if(document.visibilityState==='visible')void this.refresh();},5000);}
  ngOnDestroy():void{this.closed=true;this.epoch++;this.controller?.abort();if(this.timer!==null)clearInterval(this.timer);this.snapshot.set(null);}
- change(source:Source):void{if(this.source()===source||this.authLost()||this.sending())return;this.proposal.set(null);this.dataset.set('');this.epoch++;this.controller?.abort();this.controller=null;this.source.set(source);this.query.set('');this.snapshot.set(null);this.selected.set(null);this.issue.set('');void this.refresh();}
+ change(source:Source):void{if(this.source()===source||this.authLost()||this.sending())return;this.proposal.set(null);this.dataset.set('');this.epoch++;this.controller?.abort();this.controller=null;this.source.set(source);this.selectedMetrics.set(null);this.query.set('');this.snapshot.set(null);this.selected.set(null);this.issue.set('');void this.refresh();}
  label(v:string|null):string{return v?labels[v]??'Não informada':'Não informada';}
  state(j:Job):string{return (this.issue()||!j.progressRecent)&&j.status==='running'?'Último estado: em execução (atividade atual não confirmada)':this.label(j.status);}
  format(v:string|null):string{return v?new Date(v).toLocaleString('pt-BR'):'Não informado';}

@@ -22,6 +22,7 @@ import { inspectDeployedServices, runDeploymentStatus } from './deploy-verificat
 import { legacySoftloadEntries } from './legacy-softload-profile.ts';
 import { cachedPublicHealth } from './deploy-public-health.mjs';
 import {handleLocalCi} from './local-ci.ts';
+import {handleTrainingMetrics} from './training-metrics.ts';
 import {handleTrainingWorker} from './training-worker.ts';
 import {handleTrainingLab} from './training-lab.ts';
 import { readFileSync, writeFileSync, renameSync, unlinkSync, mkdirSync, existsSync, statfsSync } from 'node:fs';
@@ -214,6 +215,7 @@ async function handler(req, res) {
   }
   if (!session(req)) return send(res, 401, { error: 'Sessão necessária' });
   if (handleLocalCi(req,res,send)) return;
+  if (await handleTrainingMetrics(req,res,send)) return;
   if (await handleTrainingWorker(req,res,send,body)) return;
   if (await handleTrainingLab(req,res,send,undefined,undefined,body)) return;
   if (path === '/runtime' && req.method === 'GET') return send(res, 200,

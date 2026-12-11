@@ -131,3 +131,36 @@ test('worker control: explicit start, gateway loss, reload and durable receipt w
  await expect(prepare).toBeEnabled();
  expect(posts).toBe(1);
 });
+
+test('completed metrics show recorded loss, preserve reading on 502 and refuse mismatched hashes',async({page})=>{
+ const sha='a'.repeat(64),stamp='2026-12-10T20:00:00Z';let mode='ok',posts=0;
+ const model={id:'run-metrics',datasetId:'ds-1',kind:'primitive',completedAt:stamp,weightsSha256:sha,reportSha256:sha,promotionApproved:false};
+ const snapshot={source:'dataset-forge',observedAt:stamp,jobs:[],jobCount:0,datasets:[],datasetCount:0,models:[model],modelCount:1,invalidCount:0};
+ await page.route('**/api/**',async route=>{
+  const req=route.request(),path=new URL(req.url()).pathname.slice(4);let status=200,body;
+  if(req.method()!=='GET')posts++;
+  if(path==='/session')body={authenticated:true,setupRequired:false};
+  else if(path==='/training/dataset-forge')body=snapshot;
+  else if(path==='/training/dataset-forge/metrics/run-metrics'){
+   if(mode==='offline'){status=502;body={error:'gateway'};}
+   else body={checkpoint:model.id,datasetId:model.datasetId,kind:model.kind,reportSha256:mode==='wrong'?'b'.repeat(64):sha,weightsSha256:sha,completedAt:stamp,loss:[.4,.3,.2],trainingSeconds:12,trainSamples:100,validationSamples:20,evidence:'completed_export'};
+  }else if(path==='/training/asset-forge-2d'){status=503;body={code:'not_configured'};}
+  else{status=503;body={code:'worker_disabled'};}
+  await route.fulfill({status,contentType:'application/json',body:JSON.stringify(body)});
+ });
+ await page.setViewportSize({width:393,height:873});
+ await page.goto('/angular/#training');
+ await page.getByRole('button',{name:'Métricas de run-metrics'}).click();
+ const metrics=page.getByRole('region',{name:'Métricas do checkpoint'});
+ await expect(metrics.getByRole('img',{name:'Gráfico da loss de treinamento por época'})).toBeVisible();
+ await expect(metrics.getByText('Loss final:',{exact:false})).toContainText('0,2');
+ mode='offline';await metrics.getByRole('button',{name:'Consultar métricas'}).click();
+ await expect(metrics.getByRole('status')).toContainText('último relatório');
+ await expect(metrics.getByRole('img')).toBeVisible();
+ mode='wrong';await metrics.getByRole('button',{name:'Consultar métricas'}).click();
+ await expect(metrics.getByRole('status')).toContainText('não corresponde');
+ await expect(metrics.getByRole('img')).toHaveCount(0);
+ await page.getByRole('button',{name:'Asset Forge 2D',exact:true}).click();
+ await expect(metrics).toHaveCount(0);
+ expect(posts).toBe(0);
+});

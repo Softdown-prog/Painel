@@ -42,3 +42,15 @@ A admissão também consulta o SQLite em modo leitura e recusa fila vazia ou qua
 Instalação separada e ainda NÃO autorizada/homologada: revisar os dois Python, copiar para /opt/softload-panel/training sob propriedade root, criar /etc/softload-panel/training-control.env (0600) com TRAINING_LIBRARY e TRAINING_IMAGE locais aprovados, verificar a admissão e consumidores externos, revisar a unit candidata e o overlay. Não habilitar automaticamente nem usar em produção até smoke isolado, verificar acesso ao socket por API e confirmar identidade SSH. Não altera serviços atuais, não inicia treino em push. CI novo pendente. Os 3 workflows de 7ffc45b passaram, incluindo 141 testes de navegador.
 
 Teste Playwright candidato cobre confirmação, perda de resposta 502, recarga, consulta do mesmo ID, bloqueio durante execução e fim da invocação sem declarar resultado do treino. Uma leitura anterior à ação não sobrescreve o recibo novo.
+
+## Histórico de loss — exportações concluídas (candidato)
+
+Reaproveita o formato A7_NEURAL_OBSERVATION_V1 de `a7_dataset.observability export` (Dataset Forge revisão e187ac3). Não altera nenhum treinador ou repositório externo. O operador autorizado pode exportar um checkpoint concluído para uma pasta privada de staging usando o ambiente já existente do Dataset Forge:
+
+```sh
+python -m a7_dataset.observability --root CAMINHO_DA_BIBLIOTECA export --checkpoint ID_REAL --output CAMINHO_PRIVADO_NOVO
+```
+
+O exportador valida relatório, pesos, dataset e splits antes de produzir index.json. A operação é de leitura da biblioteca e criação de evidência separada, não de treinamento. Após revisão, publicar **somente index.json** em /var/lib/panel-training-metrics/ID_REAL/index.json, diretório raiz e filhos de propriedade do operador root, não graváveis por grupo/outros, arquivos regulares sem symlinks, publicação atômica em diretório novo. Não montar a biblioteca, pesos ou previews na API. Overlay opcional server/compose.training-metrics.yaml monta a projeção somente leitura e habilita PANEL_TRAINING_METRICS_ENABLED=1; não instalar automaticamente. A API só aceita GET autenticado por ID, limita arquivo a 2 MB e projeta apenas loss numérica, duração, contagens e hashes. O navegador confere os hashes de relatório/pesos e identidade do dataset contra o catálogo antes de desenhar. A evidência é histórica, verificada **na exportação pela ferramenta de origem**, não uma nova verificação de pesos na VPS; não representa aprovação artística. Não misturar loss de treino com validação ou comparar arquiteturas diferentes. Sem loss ao vivo nesta versão, pois o exportador só aceita runs concluídos; não inventar série de validação. Previews, comparação e telemetria ao vivo ficam pendentes.
+
+Base 3a407db: cinco workflows concluídos com sucesso, incluindo Console CI 48687087114, publicação Pages 48687087149 e deploy web staging 48687087236; isso não homologa os serviços de treinamento na VPS. Novo CI pendente. Sem ativar worker, sem criar exportação real ou executar treinamento; testes novos usam fixtures sintéticas identificadas.
