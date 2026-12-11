@@ -111,7 +111,9 @@ class Upgrade:
     def payload(self):
         result={}
         for name,expected in PAYLOAD.items():
-            data=(self.source/name).read_bytes()
+            # This installer must retain its reviewed historical receiver, even as main evolves.
+            source = self.source / "fixtures/ch_blender/receiver-payload.txt" if name == "receiver.py" else self.source / name
+            data=source.read_bytes()
             require(blob(data)==expected,"Unreviewed source payload: "+name)
             compile(data,name,"exec")
             result[name]=data
