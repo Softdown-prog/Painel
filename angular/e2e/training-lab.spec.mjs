@@ -75,7 +75,8 @@ test('training submission: explicit confirmation, lost response, reload and reco
  await page.goto('/angular/#training');
  const lab=page.getByRole('region',{name:'Central de treinamento'});
  const prepare=lab.getByRole('button',{name:'Preparar treinamento'});
- await lab.getByLabel('Dataset',{exact:true}).selectOption('ds-1');
+ await expect(lab.getByRole('combobox',{name:'Dataset',exact:true})).toBeVisible();
+ await lab.getByRole('combobox',{name:'Dataset',exact:true}).selectOption('ds-1');
  await prepare.click();
  expect(posts).toBe(0);
  await lab.getByRole('button',{name:'Confirmar e colocar na fila'}).click();

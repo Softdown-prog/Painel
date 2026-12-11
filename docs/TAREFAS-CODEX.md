@@ -1,3 +1,7 @@
+### 2026-12-10 — Executor de treinamento candidato (main)
+
+Base `593f971`: Console CI falhou no selectOption do novo teste de envio (140 outros testes passaram; conferir log). Campo Dataset recebe label explícito e teste usa combobox. Novo launcher administrativo one-shot reutiliza FIFO SQLite e imagem local imutável, 2 vCPU/2 GiB, trava e admissão de memória/disco, isolamento Docker e recusa de container anterior. Cinco testes Python adicionados à descoberta existente; CI pendente. Sem instalação, sem execução na VPS, sem botão ativo de container; coordenação com consumidores legados e homologação real ainda obrigatórias. Ver TRAINING-LAB.md.
+
 ### 2026-12-10 — Treinamento: submissão tipada opt-in (main)
 
 Base `9129438` com cinco workflows verdes. Formulário e confirmação, POST restrito Dataset Forge e consulta pelo mesmo ID, registro original sem novo runner; flag desabilitada por padrão, limites conservadores de formulário e teste de transporte/recusa/ID. Worker e admissão global não homologados: não habilitar ainda. Deploy anterior `48663980340` falhou `host_key_verification_failed`; nenhuma tentativa de contornar SSH. Sem treino real, alterações manuais de VPS ou containers. CI novo pendente. Ver [guia](TRAINING-LAB.md).

@@ -44,7 +44,7 @@
   @if(submitMessage()){<p role="status">{{submitMessage()}}</p>}
   @if(snapshot()?.submissionEnabled===true){
    <p>Inclui uma tarefa na fila original. O worker autorizado executa quando houver capacidade; entrar na fila não significa que o treinamento iniciou.</p>
-   <label>Dataset<select [value]="dataset()" (change)="edit('dataset',$event)" [disabled]="sending()||!!pending()"><option value="">Selecione um dataset</option>@for(d of eligible();track d.id){<option [value]="d.id">{{d.id}}</option>}</select></label>
+   <label for="training-dataset">Dataset</label><select id="training-dataset" [value]="dataset()" (change)="edit('dataset',$event)" [disabled]="sending()||!!pending()"><option value="">Selecione um dataset</option>@for(d of eligible();track d.id){<option [value]="d.id">{{d.id}}</option>}</select>
    <label>Épocas<input type="number" min="1" max="1000" [value]="epochs()" (input)="edit('epochs',$event)" [disabled]="sending()||!!pending()" /></label>
    <label>Tamanho do lote<input type="number" min="1" max="256" [value]="batchSize()" (input)="edit('batchSize',$event)" [disabled]="sending()||!!pending()" /></label>
    <label>Threads de CPU<input type="number" min="1" max="2" [value]="threads()" (input)="edit('threads',$event)" [disabled]="sending()||!!pending()" /></label>
@@ -53,5 +53,5 @@
   }@else{<p>Envio desabilitado: o operador precisa homologar a origem, o worker e os limites antes de habilitar.</p>}
  }@else{<p>Envio não disponível para esta fonte.</p>}
  <h2>Métricas e execução</h2>
- <p>Loss, prévias verificadas e inicialização do container de treinamento ainda não estão integrados. A solicitação usa a fila existente, sem iniciar um container diretamente. A tela não oferece shell, downloads de pesos ou comandos arbitrários.</p>
+ <p>Loss e prévias verificadas ainda não estão integrados. O executor de treinamento isolado está preparado no código, mas seu acionamento pelo Painel depende de instalação e homologação na VPS. A solicitação usa a fila existente, sem iniciar um container diretamente. A tela não oferece shell, downloads de pesos ou comandos arbitrários.</p>
 </section>

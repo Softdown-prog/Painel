@@ -1,0 +1,120 @@
+"""Operator-only one-shot Dataset Forge worker; reuse the existing SQLite queue."""
+import argparse
+import fcntl
+import os
+from pathlib import Path
+import re
+import shutil
+import subprocess
+
+DOCKER = "/usr/bin/docker"
+NAME = "panel-a7-dataset-worker"
+LOCK = "/run/lock/panel-a7-dataset-worker.lock"
+MEMORY = 2 * 1024**3
+RESERVE = 512 * 1024**2
+
+
+def available_memory():
+    for line in Path("/proc/meminfo").read_text().splitlines():
+        if line.startswith("MemAvailable:"):
+            return int(line.split()[1]) * 1024
+    raise ValueError("MemAvailable unavailable")
+
+
+def configuration(library, image):
+    # Only administrator-supplied local paths, never browser input.
+    if not re.fullmatch(r"sha256:[a-f0-9]{64}", image):
+        raise ValueError("immutable local image ID required")
+    path = Path(library)
+    if not path.is_absolute() or path.resolve(strict=True) != path or not path.is_dir():
+        raise ValueError("canonical existing library required")
+    if not re.fullmatch(r"/[A-Za-z0-9_./-]+", str(path)) or path == Path("/"):
+        raise ValueError("unsupported library path")
+    for name in ("datasets", "runs", "jobs"):
+        child = path / name
+        if child.is_symlink():
+            raise ValueError("symlink in library")
+    if not (path / "jobs" / "queue.sqlite3").is_file() or (path / "jobs" / "queue.sqlite3").is_symlink():
+        raise ValueError("existing SQLite queue required")
+    st = path.stat()
+    if st.st_uid == 0 or st.st_gid == 0:
+        raise ValueError("library must have dedicated non-root ownership")
+    return path, st.st_uid, st.st_gid
+
+
+def command(path, uid, gid, image):
+    return [DOCKER, "run", "--rm", "--pull=never", "--name", NAME,
+            "--label", "com.softload.panel.training=dataset-forge",
+            "--network=none", "--read-only", "--cap-drop=ALL",
+            "--security-opt=no-new-privileges", "--pids-limit=128",
+            "--cpus=2", "--memory=2g", "--memory-swap=2g",
+            "--shm-size=64m", "--tmpfs", "/tmp:rw,nosuid,nodev,size=128m",
+            "--user", f"{uid}:{gid}", "--env", "HOME=/tmp",
+            "--env", "OMP_NUM_THREADS=2", "--env", "MKL_NUM_THREADS=2",
+            "--mount", f"type=bind,source={path},target=/data",
+            "--entrypoint", "python", image, "-m", "a7_dataset.job_queue",
+            "--root", "/data", "run-next"]
+
+
+def docker_read(*args):
+    # Do not print inspect output or inherit a remote Docker context.
+    env = {"PATH": "/usr/bin:/bin", "HOME": "/root", "DOCKER_HOST": "unix:///var/run/docker.sock"}
+    return subprocess.run([DOCKER, *args], env=env, check=True, text=True,
+                          stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, timeout=15).stdout.strip()
+
+
+def admit(path, image):
+    if available_memory() < MEMORY + RESERVE:
+        raise ValueError("insufficient available RAM")
+    if shutil.disk_usage(path).free < 2 * 1024**3:
+        raise ValueError("insufficient free disk")
+    if docker_read("image", "inspect", "--format", "{{.Id}}", image) != image:
+        raise ValueError("local image not verified")
+    # A running OR stopped container with this name is an unresolved attempt.
+    names = docker_read("container", "ls", "-a", "--format", "{{.Names}}").splitlines()
+    if NAME in names:
+        raise ValueError("previous worker requires inspection")
+
+
+def execute(path, uid, gid, image):
+    fd = os.open(LOCK, os.O_RDWR | os.O_CREAT | os.O_NOFOLLOW, 0o600)
+    try:
+        fcntl.flock(fd, fcntl.LOCK_EX | fcntl.LOCK_NB)
+        admit(path, image)
+        # No retry or cleanup after transport uncertainty. Docker name also
+        # prevents another invocation while the original container exists.
+        env = {"PATH": "/usr/bin:/bin", "HOME": "/root", "DOCKER_HOST": "unix:///var/run/docker.sock"}
+        result = subprocess.run(command(path, uid, gid, image), env=env,
+                                stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+        return result.returncode
+    finally:
+        os.close(fd)
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("mode", choices=("check", "execute"))
+    parser.add_argument("--library", required=True)
+    parser.add_argument("--image", required=True)
+    parser.add_argument("--confirm", choices=("PROCESS_NEXT",))
+    args = parser.parse_args()
+    if os.geteuid() != 0:
+        parser.error("authorized host administrator required")
+    try:
+        path, uid, gid = configuration(args.library, args.image)
+        if args.mode == "check":
+            admit(path, args.image)
+            print("Preflight OK; no container started.")
+            return 0
+        if args.confirm != "PROCESS_NEXT":
+            parser.error("explicit PROCESS_NEXT confirmation required")
+        rc = execute(path, uid, gid, args.image)
+        print("Worker invocation ended; consult original queue for job outcome. Do not retry automatically.")
+        return rc
+    except (ValueError, OSError, subprocess.SubprocessError):
+        print("Worker unavailable or outcome uncertain; inspect original queue and container before another attempt.")
+        return 2
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())
