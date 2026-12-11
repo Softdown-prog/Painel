@@ -35,7 +35,9 @@
   @if(!s.models.length){<p>Nenhum checkpoint registrado.</p>}
   @for(m of s.models;track m.id){<article><strong>{{m.id}}</strong><p>Dataset: {{m.datasetId}} · {{m.kind??'Categoria não informada'}} · {{format(m.completedAt)}}</p>
    <p>SHA-256 dos pesos: <code>{{m.weightsSha256??'Não informado'}}</code></p><p>{{m.promotionApproved?'Promoção registrada na origem':'Sem promoção registrada'}}</p>
+   @if(source()==='dataset-forge'){<button type="button" [attr.aria-expanded]="selectedMetrics()===m.id" (click)="selectedMetrics.set(selectedMetrics()===m.id?null:m.id)">Métricas de {{m.id}}</button>}
   </article>}
+  @for(model of metricsModels();track model.id+':'+model.reportSha256+':'+model.weightsSha256+':'+model.datasetId+':'+model.kind){<panel-training-metrics [model]="model"/>}
   @if(s.modelCount>s.models.length){<p>Exibindo 200 registros.</p>}
  }@else if(!issue()){<p role="status">Consultando a fonte de treinamento…</p>}
  <h2>Solicitar treinamento</h2>
@@ -54,5 +56,5 @@
  }@else{<p>Envio não disponível para esta fonte.</p>}
  @if(source()==='dataset-forge'&&!authLost()&&snapshot()){<panel-training-worker/>}
  <h2>Métricas e execução</h2>
- <p>Loss e prévias verificadas ainda não estão integrados. O controle do executor depende de instalação e homologação na VPS. A solicitação usa a fila existente, sem iniciar um container diretamente. A tela não oferece shell, downloads de pesos ou comandos arbitrários.</p>
+ <p>Histórico de loss disponível para checkpoints concluídos com relatório exportado; loss ao vivo e prévias verificadas ainda não estão integradas. O controle do executor depende de instalação e homologação na VPS. A solicitação usa a fila existente, sem iniciar um container diretamente. A tela não oferece shell, downloads de pesos ou comandos arbitrários.</p>
 </section>

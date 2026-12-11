@@ -1,0 +1,12 @@
+# Optional operator-published evidence only. No weights, Docker socket or write mount.
+services:
+  api:
+    environment:
+      PANEL_TRAINING_METRICS_ENABLED: "1"
+    volumes:
+      - type: bind
+        source: /var/lib/panel-training-metrics
+        target: /run/panel-training-metrics
+        read_only: true
+        bind:
+          create_host_path: false
