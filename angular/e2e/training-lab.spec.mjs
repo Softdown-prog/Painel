@@ -164,3 +164,30 @@ test('completed metrics show recorded loss, preserve reading on 502 and refuse m
  await expect(metrics).toHaveCount(0);
  expect(posts).toBe(0);
 });
+
+test('checkpoint comparison displays shared validation evidence and blocks incompatible reports',async({page})=>{
+ const sha='a'.repeat(64),stamp='2026-12-10T20:00:00Z';let comparable=true,posts=0;
+ const model=id=>({id,datasetId:'ds-1',kind:'primitive',completedAt:stamp,weightsSha256:sha,reportSha256:sha,promotionApproved:false});
+ const summary=id=>({checkpoint:id,datasetId:'ds-1',kind:'primitive',weightsSha256:sha,reportSha256:sha,epochs:3,finalLoss:id==='a'?.3:.2,trainingSeconds:12});
+ const snapshot={source:'dataset-forge',observedAt:stamp,jobs:[],jobCount:0,datasets:[],datasetCount:0,models:[model('a'),model('b')],modelCount:2,invalidCount:0};
+ await page.route('**/api/**',async route=>{
+  const req=route.request(),path=new URL(req.url()).pathname.slice(4);let status=200,body;
+  if(req.method()!=='GET')posts++;
+  if(path==='/session')body={authenticated:true,setupRequired:false};
+  else if(path==='/training/dataset-forge')body=snapshot;
+  else if(path==='/training/dataset-forge/metrics/compare/a/b')body={comparable,reasons:comparable?[]:['dataset'],reference:summary('a'),candidate:summary('b'),codeRevisionKnown:false,validation:comparable?[{key:'coverage',reference:.8,candidate:.9,delta:.1}]:[],promotionApproved:false};
+  else{status=503;body={code:'worker_disabled'};}
+  await route.fulfill({status,contentType:'application/json',body:JSON.stringify(body)});
+ });
+ await page.goto('/angular/#training');
+ const c=page.getByRole('region',{name:'Comparação de checkpoints'});
+ await c.getByRole('combobox',{name:'Checkpoint de referência'}).selectOption('a');
+ await c.getByRole('combobox',{name:'Checkpoint candidato'}).selectOption('b');
+ await c.getByRole('button',{name:'Comparar relatórios'}).click();
+ await expect(c.getByRole('row',{name:/Cobertura/})).toContainText('0,9');
+ await expect(c.getByText('Revisão de código ausente',{exact:false})).toBeVisible();
+ comparable=false;await c.getByRole('button',{name:'Comparar relatórios'}).click();
+ await expect(c.getByText('Comparação bloqueada: dados ou contagens diferentes.',{exact:true})).toBeVisible();
+ await expect(c.getByRole('row',{name:/Cobertura/})).toHaveCount(0);
+ expect(posts).toBe(0);
+});

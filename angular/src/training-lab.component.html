@@ -38,6 +38,7 @@
    @if(source()==='dataset-forge'){<button type="button" [attr.aria-expanded]="selectedMetrics()===m.id" (click)="selectedMetrics.set(selectedMetrics()===m.id?null:m.id)">Métricas de {{m.id}}</button>}
   </article>}
   @for(model of metricsModels();track model.id+':'+model.reportSha256+':'+model.weightsSha256+':'+model.datasetId+':'+model.kind){<panel-training-metrics [model]="model"/>}
+  @if(source()==='dataset-forge'&&!authLost()&&s.models.length>1){<panel-training-compare [models]="s.models"/>}
   @if(s.modelCount>s.models.length){<p>Exibindo 200 registros.</p>}
  }@else if(!issue()){<p role="status">Consultando a fonte de treinamento…</p>}
  <h2>Solicitar treinamento</h2>

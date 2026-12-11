@@ -1,3 +1,7 @@
+### 2026-12-11 — Comparação de checkpoints (main)
+
+Base `600fa34`, preservado PR #221. Comparação GET das exportações verificadas com gates de treinador/schema, hashes dos dados e contagens, arquitetura registrada, diferença de métricas finais de validação e aviso de código sem revisão. UI confere hashes do catálogo; testes de contrato e navegador acrescentados. CI anterior 27d542a: 7/8 workflows; falhou deploy backend. CI novo pendente, sem comparação real/treino/instalação na VPS. Ver TRAINING-LAB.md.
+
 ### 2026-12-10 — Ponte privada de evidências A7 (candidata)
 
 Base `3a407db3cc59`. Operação fechada somente leitura, OIDC de repo privado, credencial MCP separada, projeção limitada list/report e gate desligado. Sem instalação, sem treino e sem publicação pública. Testes e homologação VPS pendentes; ver [contrato](A7_PRIVATE_EVIDENCE_BRIDGE.md). Arco do Asset Forge tem contrato separado ainda não integrado.
