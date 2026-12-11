@@ -1,0 +1,23 @@
+# Candidate; install only after operator reviews the library and approved local image.
+[Unit]
+Description=Panel Dataset Forge one-shot training control
+After=docker.service
+Requires=docker.service
+
+[Service]
+Type=simple
+User=root
+Group=root
+UMask=0077
+RuntimeDirectory=panel-training
+RuntimeDirectoryMode=0700
+StateDirectory=panel-training
+StateDirectoryMode=0700
+EnvironmentFile=/etc/softload-panel/training-control.env
+ExecStart=/usr/bin/python3 /opt/softload-panel/training/training_control.py --library ${TRAINING_LIBRARY} --image ${TRAINING_IMAGE}
+Restart=no
+NoNewPrivileges=true
+PrivateTmp=true
+
+[Install]
+WantedBy=multi-user.target

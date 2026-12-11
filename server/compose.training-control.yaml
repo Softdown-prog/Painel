@@ -1,0 +1,12 @@
+# Optional, explicitly installed host control. No Docker socket or host shell.
+services:
+  api:
+    environment:
+      PANEL_TRAINING_WORKER_ENABLED: "1"
+    volumes:
+      - type: bind
+        source: /run/panel-training
+        target: /run/panel-training
+        read_only: true
+        bind:
+          create_host_path: false

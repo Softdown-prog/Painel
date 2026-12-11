@@ -1,4 +1,5 @@
 import {Component,OnDestroy,OnInit,computed,signal} from '@angular/core';
+import {TrainingWorkerComponent} from './training-worker.component';
 type Source='dataset-forge'|'asset-forge-2d';
 type Job={id:string;operation:string;status:string;phase:string|null;done:number|null;total:number|null;datasetId:string;runId:string|null;updatedAt:string;progressRecent:boolean};
 type Dataset={id:string;kind:string|null;completedAt:string|null;splits:Record<string,number|null>|null;metadataSha256:string|null};
@@ -8,7 +9,7 @@ const PENDING_KEY='panel.training.pending.dataset-forge.v1';
 const TRAIN_ID=/^panel-[a-f0-9]{32}$/;
 type Proposal={id:string;dataset:string;epochs:number;batchSize:number;threads:number;confirm:true};
 const labels:Record<string,string>={queued:'Na fila',running:'Em execução',completed:'Concluído',failed:'Falhou',cancelled:'Cancelado',interrupted:'Interrompido',starting:'Iniciando',load_and_verify:'Verificando dataset',publish:'Salvando resultado',export:'Exportando',generate:'Gerando dados','generate:train':'Gerando treino','generate:validation':'Gerando validação','generate:test':'Gerando teste',train:'Treinamento',training:'Treinamento',epoch:'Época',validation:'Validação',checkpoint:'Checkpoint'};
-@Component({selector:'panel-training-lab',standalone:true,templateUrl:'./training-lab.component.html',styleUrl:'./training-lab.component.css'})
+@Component({selector:'panel-training-lab',standalone:true,imports:[TrainingWorkerComponent],templateUrl:'./training-lab.component.html',styleUrl:'./training-lab.component.css'})
 export class TrainingLabComponent implements OnInit,OnDestroy{
  readonly source=signal<Source>('dataset-forge');
  readonly snapshot=signal<Snapshot|null>(null);

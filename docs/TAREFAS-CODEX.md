@@ -1,3 +1,7 @@
+### 2026-12-10 — Controle local do executor candidato (main)
+
+Base `7ffc45b`: 3 workflows verdes, 141 testes Playwright. Socket Unix restrito, recibos persistentes de controle, CAS da última tentativa, confirmação explícita, recuperação GET, sem replay após restart, botão Angular e overlay opt-in. Sem instalação, sem treino, CI novo pendente. Homologação e coordenação dos consumidores externos ainda necessárias. Ver TRAINING-LAB.md.
+
 ### 2026-12-10 — Admissão do worker: verificar fila original (main)
 
 Base `bb5dfe5`. Consulta SQLite somente leitura recusa fila vazia ou tarefa running; teste adicional confirma banco inalterado. Não recupera job nem substitui trava compartilhada com outros consumidores. CI pendente. Sem execução Docker/VPS nesta etapa.
