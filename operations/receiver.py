@@ -59,6 +59,16 @@ def validate_claims(claims, policy, project, operation, now=None):
             or claims.get('environment') != 'vps-maintenance'
             or claims.get('workflow_ref') != 'Softdown-prog/Painel/.github/workflows/code-mcp-vps.yml@refs/heads/main'):
             raise ValueError('MCP provisioning requires the explicitly approved workflow')
+    if operation == 'a7_evidence_query':
+        gate = policy.get('a7_evidence_query') or {}
+        if (project != 'infrastructure' or claims.get('repository') != 'Softdown-prog/A7-training-evidence'
+            or str(claims.get('repository_id')) != '1491496283'
+            or claims.get('repository_visibility') != 'private'
+            or gate.get('enabled') is not True
+            or str(claims.get('actor_id')) not in gate.get('actor_ids', [])
+            or claims.get('event_name') not in ('issues', 'workflow_dispatch')
+            or claims.get('workflow_ref') != 'Softdown-prog/A7-training-evidence/.github/workflows/a7-evidence-query.yml@refs/heads/main'):
+            raise ValueError('A7 evidence requires the approved private workflow')
     if operation == 'mcp_query':
         gate = policy.get('mcp_query') or {}
         if (project != 'infrastructure' or claims.get('repository') != 'Softdown-prog/Painel'
@@ -217,6 +227,9 @@ def main():
         elif operation == 'maintain':
             from maintenance import run_maintenance
             result.update(run_maintenance(policy, args, ROOT))
+        elif operation == 'a7_evidence_query':
+            from a7_evidence_query import run_a7_evidence_query
+            result.update(run_a7_evidence_query(policy, args))
         elif operation == 'mcp_query':
             from mcp_query import run_mcp_query
             result.update(run_mcp_query(policy, args))

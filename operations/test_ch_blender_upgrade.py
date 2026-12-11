@@ -125,6 +125,10 @@ class UpgradeTests(unittest.TestCase):
                 self.up.execute("install")
         self.check_original()
 
+    def test_historical_receiver_payload_remains_pinned(self):
+        self.assertEqual(self.up.payload()["receiver.py"], (HERE/"fixtures/ch_blender/receiver-payload.txt").read_bytes())
+        self.assertEqual(u.blob(self.up.payload()["receiver.py"]),u.PAYLOAD["receiver.py"])
+
     def test_unreviewed_source_blocked(self):
         with patch.dict(u.PAYLOAD,{"receiver.py":"0"*40}):
             with self.assertRaisesRegex(ValueError,"Unreviewed"):
