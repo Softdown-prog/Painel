@@ -122,7 +122,7 @@ def main():
                 'image': requested.get('image',''),
                 'sha': os.environ.get('GITHUB_SHA','') if os.environ['VPS_ACTION']=='install' else '',
                 'confirm': os.environ.get('VPS_CONFIRM','')}
-    elif operation == 'mcp_query':
+    elif operation in ('mcp_query', 'a7_evidence_query'):
         raw = os.environ.get('VPS_MCP_ARGS', '')
         if len(raw.encode('utf-8')) > 2500:
             raise ValueError('MCP request exceeds 2500 bytes')

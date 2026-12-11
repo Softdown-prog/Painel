@@ -46,6 +46,18 @@
         "deploy",
         "verify"
       ]
+    },
+    "1491496283": {
+      "name": "Softdown-prog/A7-training-evidence",
+      "workflows": [
+        "a7-evidence-query.yml"
+      ],
+      "projects": [
+        "infrastructure"
+      ],
+      "operations": [
+        "a7_evidence_query"
+      ]
     }
   },
   "projects": {
@@ -220,5 +232,12 @@
     "actor_ids": [
       "189416996"
     ]
+  },
+  "a7_evidence_query": {
+    "enabled": false,
+    "actor_ids": [
+      "189416996"
+    ],
+    "output": "private-summary-only"
   }
 }

@@ -1,3 +1,7 @@
+### 2026-12-10 — Ponte privada de evidências A7 (candidata)
+
+Base `3a407db3cc59`. Operação fechada somente leitura, OIDC de repo privado, credencial MCP separada, projeção limitada list/report e gate desligado. Sem instalação, sem treino e sem publicação pública. Testes e homologação VPS pendentes; ver [contrato](A7_PRIVATE_EVIDENCE_BRIDGE.md). Arco do Asset Forge tem contrato separado ainda não integrado.
+
 ### 2026-12-10 — Regressão do controle de treinamento (main)
 
 Base `d84913f`. Playwright cobre perda de resposta, recarga, recibo de execução e POST único; invalidação de leitura concorrente no componente. CI novo pendente; ainda sem instalação real ou treino.
