@@ -93,3 +93,41 @@ test('training submission: explicit confirmation, lost response, reload and reco
  expect(calls.some(c=>c.method==='GET'&&c.path==='/training/dataset-forge/jobs/'+submitted.id)).toBe(true);
  expect(calls.filter(c=>c.method==='POST')).toHaveLength(1);
 });
+
+test('worker control: explicit start, gateway loss, reload and durable receipt without duplicate POST',async({page})=>{
+ let request=null,readable=false,posts=0,finished=false;
+ const now='2026-12-10T20:00:00Z';
+ const snapshot={source:'dataset-forge',observedAt:now,jobs:[],jobCount:0,datasets:[],datasetCount:0,models:[],modelCount:0,invalidCount:0};
+ const receipt=()=>({id:request.id,status:finished?'finished':'running',updated:now});
+ await page.route('**/api/**',async route=>{
+  const req=route.request(),path=new URL(req.url()).pathname.slice(4);
+  let status=200,body;
+  if(path==='/session')body={authenticated:true,setupRequired:false};
+  else if(path==='/training/dataset-forge')body=snapshot;
+  else if(path==='/training/dataset-forge/worker'&&req.method()==='POST'){posts++;request=req.postDataJSON();status=502;body={error:'gateway'};}
+  else if(path==='/training/dataset-forge/worker'&&req.method()==='GET')body={latest:request&&readable?receipt():null,receipt:request&&readable?receipt():null};
+  else if(request&&path==='/training/dataset-forge/worker/'+request.id){if(readable)body={latest:receipt(),receipt:receipt()};else{status=503;body={error:'offline'};}}
+  else{status=503;body={error:'fixture'};}
+  await route.fulfill({status,contentType:'application/json',body:JSON.stringify(body)});
+ });
+ await page.goto('/angular/#training');
+ const worker=page.getByRole('region',{name:'Executor de treinamento'});
+ const prepare=worker.getByRole('button',{name:'Preparar início do container'});
+ await expect(prepare).toBeEnabled();
+ await prepare.click();
+ expect(posts).toBe(0);
+ await worker.getByRole('button',{name:'Confirmar início do container'}).click();
+ await expect(worker.getByText('ID aguardando confirmação:',{exact:false})).toBeVisible();
+ expect(posts).toBe(1);expect(request.id).toMatch(/^worker-[a-f0-9]{32}$/);expect(request.expected).toBeNull();expect(request.confirm).toBe(true);
+ await page.reload();
+ await expect(worker.getByText('ID aguardando confirmação: '+request.id,{exact:false})).toBeVisible();
+ await expect(prepare).toBeDisabled();
+ readable=true;await worker.getByRole('button',{name:'Consultar executor'}).click();
+ await expect(worker.getByRole('status')).toHaveText('Executor em atividade',{timeout:10000});
+ await expect(worker.getByText('ID aguardando confirmação:',{exact:false})).toHaveCount(0);
+ await expect(prepare).toBeDisabled();
+ finished=true;await worker.getByRole('button',{name:'Consultar executor'}).click();
+ await expect(worker.getByRole('status')).toHaveText('Invocação encerrada; confira a fila',{timeout:10000});
+ await expect(prepare).toBeEnabled();
+ expect(posts).toBe(1);
+});

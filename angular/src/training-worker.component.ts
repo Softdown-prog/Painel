@@ -27,6 +27,7 @@ export class TrainingWorkerComponent implements OnInit,OnDestroy{
  private timer:ReturnType<typeof setInterval>|null=null;
  private closed=false;
  private reading=false;
+ private revision=0;
  private restore():void{try{const v=localStorage.getItem(KEY)??'';if(ID.test(v))this.pending.set(v);}catch{this.available.set(false);}}
  ngOnInit():void{this.restore();void this.refresh();this.timer=setInterval(()=>{if(document.visibilityState==='visible')void this.refresh();},5000);}
  ngOnDestroy():void{this.closed=true;if(this.timer!==null)clearInterval(this.timer);}
@@ -35,19 +36,20 @@ export class TrainingWorkerComponent implements OnInit,OnDestroy{
  private clear(id:string):void{try{if(localStorage.getItem(KEY)===id)localStorage.removeItem(KEY);if(!localStorage.getItem(KEY)&&this.pending()===id)this.pending.set('');}catch{/* remain blocked */}}
  private accept(data:{latest:Receipt|null;receipt:Receipt|null},id:string):void{
   this.latest.set(data.latest);this.available.set(true);
+  if(this.proposal()&&this.proposal()?.expected!==(data.latest?.id??null))this.proposal.set(null);
   if(id&&data.receipt?.id===id)this.clear(id);
   this.message.set(data.latest?this.label(data.latest.status):'Controle disponível; nenhuma solicitação registrada. A admissão é verificada ao iniciar.');
  }
  async refresh():Promise<void>{
   if(this.closed||this.reading||this.busy())return;
-  this.reading=true;this.restore();const id=this.pending();
+  this.reading=true;this.restore();const id=this.pending(),revision=this.revision;
   try{
    const r=await fetch(PATH+(id?'/'+id:''),{credentials:'same-origin',cache:'no-store',redirect:'error',signal:AbortSignal.timeout(8000)});
    const data=await r.json();
-   if(this.closed||this.busy())return;
+   if(this.closed||this.busy()||revision!==this.revision)return;
    if(!r.ok){this.available.set(false);this.proposal.set(null);if(r.status===401||r.status===403)this.latest.set(null);this.message.set(data.code==='worker_disabled'?'Executor ainda não habilitado na VPS.':'Atualização do executor indisponível. Último estado não confirmado.');return;}
    this.accept(data,id);
-  }catch{if(!this.closed){this.available.set(false);this.proposal.set(null);this.message.set('Atualização do executor indisponível. Último estado não confirmado.');}}
+  }catch{if(!this.closed&&revision===this.revision){this.available.set(false);this.proposal.set(null);this.message.set('Atualização do executor indisponível. Último estado não confirmado.');}}
   finally{this.reading=false;}
  }
  async start():Promise<void>{
@@ -55,7 +57,7 @@ export class TrainingWorkerComponent implements OnInit,OnDestroy{
   this.proposal.set(null);
   try{if(localStorage.getItem(KEY))return;localStorage.setItem(KEY,p.id);if(localStorage.getItem(KEY)!==p.id)throw Error('storage');}
   catch{this.message.set('Não foi possível guardar o ID. Nenhum envio realizado.');return;}
-  this.pending.set(p.id);this.busy.set(true);this.message.set('Solicitando executor…');
+  this.revision++;this.pending.set(p.id);this.busy.set(true);this.message.set('Solicitando executor…');
   try{
    const r=await fetch(PATH,{method:'POST',credentials:'same-origin',cache:'no-store',redirect:'error',headers:{'content-type':'application/json'},body:JSON.stringify({...p,confirm:true}),signal:AbortSignal.timeout(8000)});
    const data=await r.json();

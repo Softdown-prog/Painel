@@ -1,3 +1,7 @@
+### 2026-12-10 — Regressão do controle de treinamento (main)
+
+Base `d84913f`. Playwright cobre perda de resposta, recarga, recibo de execução e POST único; invalidação de leitura concorrente no componente. CI novo pendente; ainda sem instalação real ou treino.
+
 ### 2026-12-10 — Controle local do executor candidato (main)
 
 Base `7ffc45b`: 3 workflows verdes, 141 testes Playwright. Socket Unix restrito, recibos persistentes de controle, CAS da última tentativa, confirmação explícita, recuperação GET, sem replay após restart, botão Angular e overlay opt-in. Sem instalação, sem treino, CI novo pendente. Homologação e coordenação dos consumidores externos ainda necessárias. Ver TRAINING-LAB.md.
