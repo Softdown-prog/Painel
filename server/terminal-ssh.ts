@@ -14,6 +14,26 @@ type Deps = {
 const MAX_COMMAND_BYTES = 4 * 1024 * 1024;
 const MAX_OUTPUT = 24 * 1024;
 const DIAGNOSTICS = new Map<string, string>([
+  ['terminal-supervisor', [
+    'if [ -x /usr/local/libexec/vps-panel-terminal-jobs ]; then',
+    '  printf "Supervisor no host: instalado e executável.\n"',
+    'else',
+    '  printf "Supervisor no host: ausente ou sem permissão de execução.\n"',
+    'fi',
+    'if ! command -v systemctl >/dev/null 2>&1; then',
+    '  printf "Timer de limpeza: systemd indisponível.\n"',
+    'elif state=$(systemctl show --property=LoadState --property=ActiveState vps-panel-terminal-gc.timer 2>/dev/null); then',
+    '  case "$state" in',
+    '    *LoadState=not-found*) printf "Timer de limpeza: não instalado.\n" ;;',
+    '    *ActiveState=active*) printf "Timer de limpeza: ativo.\n" ;;',
+    '    *ActiveState=inactive*) printf "Timer de limpeza: inativo.\n" ;;',
+    '    *ActiveState=failed*) printf "Timer de limpeza: em falha.\n" ;;',
+    '    *) printf "Timer de limpeza: estado não confirmado.\n" ;;',
+    '  esac',
+    'else',
+    '  printf "Timer de limpeza: não foi possível consultar o systemd.\n"',
+    'fi',
+  ].join('\n')],
   ['resources', 'df -h / && free -h'],
   ['a7-inventory', [
     'set -eu',
@@ -112,8 +132,27 @@ export async function handleSshTerminalRoute(req: IncomingMessage, res: ServerRe
     if (diagnosing) { deps.send(res, 429, {error: 'Já existe uma consulta de diagnóstico.'}); return true; }
     diagnosing = true;
     try {
-      const result = await (deps.execute || executeSshCommand)(command);
-      if (result.exitCode !== 0 || result.timedOut) {
+      // Read the running API configuration, not the SSH host environment.
+      const mode = key === 'terminal-supervisor'
+        ? (process.env['PANEL_TERMINAL_PERSISTENT'] === '1'
+          ? 'Modo da API: persistente no host.'
+          : 'Modo da API: temporário (tarefas só em memória).')
+        : null;
+      let result: SSHResult;
+      try {
+        result = await (deps.execute || executeSshCommand)(command);
+      } catch (error) {
+        if (!mode) throw error;
+        result = {exitCode:-1, timedOut:false, truncated:false, output:''};
+      }
+      if (mode) {
+        // A host outage must not obscure the mode observed inside this API.
+        const hostConfirmed = result.exitCode === 0 && !result.timedOut && !result.truncated;
+        deps.send(res, 200, {
+          output: mode + '\n' + (hostConfirmed ? result.output : 'Supervisor e timer: VPS não respondeu à checagem.'),
+          truncated: false
+        });
+      } else if (result.exitCode !== 0 || result.timedOut) {
         deps.send(res, 502, {error: 'A VPS não concluiu a consulta de diagnóstico.'});
       } else {
         deps.send(res, 200, {output: result.output, truncated: result.truncated});

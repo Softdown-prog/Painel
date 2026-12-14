@@ -82,6 +82,7 @@
     <div class="actions">
       <button type="button" (click)="diagnose('resources')" [disabled]="diagnosticLoading()||!status()?.configured||!status()?.enabled">Consultar disco e memória</button>
       <button type="button" (click)="diagnose('a7-inventory')" [disabled]="diagnosticLoading()||!status()?.configured||!status()?.enabled">Consultar imagens e contêineres do A7</button>
+      <button type="button" (click)="diagnose('terminal-supervisor')" [disabled]="diagnosticLoading()||!status()?.configured||!status()?.enabled">Consultar supervisor do Terminal</button>
     </div>
     @if(diagnosticLoading()){<p role="status">Consultando a VPS…</p>}
     @if(diagnosticError()){<p role="alert">{{diagnosticError()}}</p>}

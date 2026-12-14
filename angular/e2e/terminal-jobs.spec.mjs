@@ -665,7 +665,9 @@ test('tarefa 404 para o polling automático mas permite diagnóstico fixo indepe
   if(path==='/session')body={authenticated:true,setupRequired:false};
   else if(path==='/terminal/ssh/status')body={enabled:true,configured:true};
   else if(path==='/terminal/ssh/jobs/'+old){checks++;status=404;body={error:'Tarefa não encontrada'};}
-  else if(path==='/terminal/ssh/diagnostics')body={output:'a7-execution:core abc123',truncated:false};
+  else if(path==='/terminal/ssh/diagnostics')body={
+   output:req.postDataJSON().check==='terminal-supervisor'?'Modo da API: temporário':'a7-execution:core abc123',
+   truncated:false};
   else{status=404;body={error:'Não esperado'};}
   await route.fulfill({status,contentType:'application/json',body:JSON.stringify(body)});
  });
@@ -679,7 +681,13 @@ test('tarefa 404 para o polling automático mas permite diagnóstico fixo indepe
  await expect(page.getByRole('region',{name:'Diagnósticos da VPS'}).locator('pre')).toContainText('a7-execution:core abc123');
  await expect(page.locator('#sshCommand')).toBeDisabled();
  await expect(guard).toContainText(old);
- expect(posts).toEqual([{path:'/terminal/ssh/diagnostics',body:{check:'a7-inventory'}}]);
+ await page.getByRole('button',{name:'Consultar supervisor do Terminal'}).click();
+ await expect(page.getByRole('region',{name:'Diagnósticos da VPS'}).locator('pre')).toContainText('Modo da API: temporário');
+ await expect(page.locator('#sshCommand')).toBeDisabled();
+ expect(posts).toEqual([
+  {path:'/terminal/ssh/diagnostics',body:{check:'a7-inventory'}},
+  {path:'/terminal/ssh/diagnostics',body:{check:'terminal-supervisor'}}
+ ]);
  await page.getByRole('button',{name:'Retomar última tarefa'}).click();
  await expect.poll(()=>checks).toBeGreaterThan(before);
 });

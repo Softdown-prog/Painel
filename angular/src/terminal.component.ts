@@ -320,7 +320,7 @@ export class TerminalComponent implements OnInit,OnDestroy {
   readonly diagnosticLoading=signal(false);
   readonly diagnosticResult=signal<string|null>(null);
   readonly diagnosticError=signal('');
-  async diagnose(check:'resources'|'a7-inventory'):Promise<void>{
+  async diagnose(check:'resources'|'a7-inventory'|'terminal-supervisor'):Promise<void>{
     if(this.destroyed||this.diagnosticLoading()||!this.status()?.configured||!this.status()?.enabled)return;
     this.diagnosticLoading.set(true);
     this.diagnosticResult.set(null);

@@ -77,3 +77,28 @@ test('diagnostics do not return partial administrative shell errors as a result'
   assert.equal(response.status,502);
   assert.doesNotMatch(JSON.stringify(response.data),/private detail/);
 });
+
+test('supervisor diagnosis distinguishes actual API mode from read-only host checks', async () => {
+  const oldMode=process.env.PANEL_TERMINAL_PERSISTENT;
+  const path='/terminal/ssh/diagnostics';
+  try {
+    const c=client(async()=>({exitCode:0,output:'Supervisor instalado\nTimer ativo',truncated:false,timedOut:false}));
+    process.env.PANEL_TERMINAL_PERSISTENT='0';
+    const local=await c.call(path,'POST',{check:'terminal-supervisor'});
+    assert.equal(local.status,200);
+    assert.match(local.data.output,/Modo da API: temporário/);
+    assert.match(local.data.output,/Supervisor instalado/);
+    assert.match(c.executions[0],/systemctl show/);
+    assert.doesNotMatch(c.executions[0],/systemctl (start|restart|stop)|\b(retire|prune)\b/);
+    process.env.PANEL_TERMINAL_PERSISTENT='1';
+    const broken=client(async()=>{throw Error('private host error');});
+    const disconnected=await broken.call(path,'POST',{check:'terminal-supervisor'});
+    assert.equal(disconnected.status,200);
+    assert.match(disconnected.data.output,/Modo da API: persistente/);
+    assert.match(disconnected.data.output,/VPS não respondeu/);
+    assert.doesNotMatch(disconnected.data.output,/private host error/);
+  } finally {
+    if(oldMode===undefined)delete process.env.PANEL_TERMINAL_PERSISTENT;
+    else process.env.PANEL_TERMINAL_PERSISTENT=oldMode;
+  }
+});
