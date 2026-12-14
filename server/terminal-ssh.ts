@@ -47,6 +47,9 @@ const DIAGNOSTICS = new Map<string, string>([
 ]);
 let diagnosing = false;
 let executing = false;
+export function terminalTaskMode(): 'temporary'|'persistent' {
+  return process.env['PANEL_TERMINAL_PERSISTENT'] === '1' ? 'persistent' : 'temporary';
+}
 export function terminalSshConfig() {
   const host = process.env['PANEL_TERMINAL_SSH_HOST'] || '';
   const user = process.env['PANEL_TERMINAL_SSH_USER'] || '';
@@ -116,7 +119,7 @@ export async function handleSshTerminalRoute(req: IncomingMessage, res: ServerRe
   const enabled = deps.enabled ?? process.env['PANEL_TERMINAL_SSH_ENABLED'] === '1';
   if (path === '/terminal/ssh/status' && req.method === 'GET') {
     deps.send(res, 200, {
-      enabled, configured: enabled && (deps.execute ? true : terminalSshConfig().valid)
+      enabled, configured: enabled && (deps.execute ? true : terminalSshConfig().valid), taskMode: terminalTaskMode()
     });
     return true;
   }
@@ -134,7 +137,7 @@ export async function handleSshTerminalRoute(req: IncomingMessage, res: ServerRe
     try {
       // Read the running API configuration, not the SSH host environment.
       const mode = key === 'terminal-supervisor'
-        ? (process.env['PANEL_TERMINAL_PERSISTENT'] === '1'
+        ? (terminalTaskMode() === 'persistent'
           ? 'Modo da API: persistente no host.'
           : 'Modo da API: temporário (tarefas só em memória).')
         : null;

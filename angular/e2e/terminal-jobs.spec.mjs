@@ -691,3 +691,53 @@ test('tarefa 404 para o polling automático mas permite diagnóstico fixo indepe
  await page.getByRole('button',{name:'Retomar última tarefa'}).click();
  await expect.poll(()=>checks).toBeGreaterThan(before);
 });
+
+test('modo temporário oferece comando novo direto após 404 sem recuperar ou retirar tarefa antiga',async({page})=>{
+ const old='b'.repeat(32), posts=[];
+ let oldChecks=0,currentChecks=0,current=null;
+ await page.addInitScript(id=>{
+  if(!localStorage.getItem('panel.terminal.ids.v1'))localStorage.setItem('panel.terminal.ids.v1',JSON.stringify([id]));
+ },old);
+ await page.route('**/api/**',async route=>{
+  const req=route.request(),path=new URL(req.url()).pathname.slice(4);
+  let status=200,body={};
+  if(req.method()==='POST')posts.push({path,body:req.postDataJSON()});
+  if(path==='/session')body={authenticated:true,setupRequired:false};
+  else if(path==='/terminal/ssh/status')body={enabled:true,configured:true,taskMode:'temporary'};
+  else if(path==='/terminal/ssh/jobs/current'){currentChecks++;body={job:current};}
+  else if(path==='/terminal/ssh/jobs/'+old){oldChecks++;status=404;body={error:'Tarefa não encontrada.'};}
+  else if(path==='/terminal/ssh/jobs'&&req.method()==='POST'){
+   current={...makeJob('completed','terminal-ok'),id:posts.at(-1).body.requestId};
+   body={job:current};
+  }else{status=404;body={error:'Não esperado'};}
+  await route.fulfill({status,contentType:'application/json',body:JSON.stringify(body)});
+ });
+ await page.goto('/angular/#terminal');
+ const field=page.locator('#sshCommand');
+ const detach=page.getByRole('button',{name:'Encerrar acompanhamento e preparar um comando novo'});
+ await expect(detach).toBeVisible();
+ await expect(page.getByRole('button',{name:'Verificar e liberar novo comando'})).toHaveCount(0);
+ await expect(field).toBeDisabled();
+ const before=oldChecks;
+ current={...makeJob('running',''),id:'c'.repeat(32)};
+ await detach.click();
+ await expect(page.getByRole('alert')).toContainText('Nenhum comando novo foi liberado');
+ await expect(field).toBeDisabled();
+ current=null;
+ await detach.click();
+ await expect(field).toBeEnabled();
+ expect(oldChecks).toBe(before);
+ expect(currentChecks).toBe(2);
+ expect(posts).toEqual([]);
+ await page.reload();
+ await expect(field).toBeEnabled();
+ await expect(field).toHaveValue('');
+ await expect(page.locator('#terminalHistory option[value="'+old+'"]')).toHaveCount(1);
+ await field.fill('printf terminal-ok');
+ await page.getByRole('button',{name:'Preparar execução'}).click();
+ expect(posts).toEqual([]);
+ await page.getByRole('button',{name:'Confirmar execução'}).click();
+ await expect(page.getByRole('region',{name:'Resultado do terminal'})).toContainText('terminal-ok');
+ expect(posts).toHaveLength(1);
+ expect(posts[0].body.requestId).not.toBe(old);
+});

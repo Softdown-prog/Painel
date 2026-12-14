@@ -299,6 +299,12 @@ Esta etapa compara `projects-ui.ts`, `github-ui.ts`, `terminal-ui.ts` e `revisio
 - O endpoint síncrono antigo `/terminal/ssh/exec` continua disponível apenas por compatibilidade temporária, mas o navegador clássico e o Angular adotam o fluxo assíncrono.
 - Histórico das tarefas existe somente na memória do processo API; reinícios podem perder acompanhamento. Cancelamento da conexão SSH não garante interromper subprocessos desvinculados na VPS.
 
+### Comando novo quando a tarefa anterior não é localizada
+
+- No Terminal Angular em modo temporário, **Encerrar acompanhamento e preparar um comando novo** aparece diretamente após a resposta de tarefa não localizada. A ação consulta apenas se há tarefa ativa conhecida pela API. Não exige supervisor, não reconsulta o ID antigo e não chama a rota de retirada.
+- O ID anterior fica no histórico sem confirmação de execução. O Painel limpa o comando anterior e exige que o operador confira e confirme um comando novo. A consulta não comprova que processos ou contêineres iniciados pela tarefa anterior pararam: confira o recurso antes de repetir uma ação que possa duplicá-lo.
+- Se a consulta atual falhar ou mostrar uma tarefa ativa ou não confirmada, o Terminal não libera o novo envio. O modo persistente mantém a verificação no host.
+
 ## Terminal VPS persistente no Ubuntu — componente preparado na branch
 
 - Com `PANEL_TERMINAL_PERSISTENT=1`, o Painel solicita operações por SSH ao auxiliar fixo `/usr/local/libexec/vps-panel-terminal-jobs` instalado no host, e não mais ao supervisor em memória da API. O host cria unidades `systemd-run` independentes do container/API. A API pode reiniciar, e `GET /terminal/ssh/jobs/current` recupera o estado verdadeiro.

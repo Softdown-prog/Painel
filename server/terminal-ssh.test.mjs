@@ -84,6 +84,7 @@ test('supervisor diagnosis distinguishes actual API mode from read-only host che
   try {
     const c=client(async()=>({exitCode:0,output:'Supervisor instalado\nTimer ativo',truncated:false,timedOut:false}));
     process.env.PANEL_TERMINAL_PERSISTENT='0';
+    assert.equal((await c.call('/terminal/ssh/status')).data.taskMode,'temporary');
     const local=await c.call(path,'POST',{check:'terminal-supervisor'});
     assert.equal(local.status,200);
     assert.match(local.data.output,/Modo da API: temporário/);
@@ -91,6 +92,7 @@ test('supervisor diagnosis distinguishes actual API mode from read-only host che
     assert.match(c.executions[0],/systemctl show/);
     assert.doesNotMatch(c.executions[0],/systemctl (start|restart|stop)|\b(retire|prune)\b/);
     process.env.PANEL_TERMINAL_PERSISTENT='1';
+    assert.equal((await c.call('/terminal/ssh/status')).data.taskMode,'persistent');
     const broken=client(async()=>{throw Error('private host error');});
     const disconnected=await broken.call(path,'POST',{check:'terminal-supervisor'});
     assert.equal(disconnected.status,200);

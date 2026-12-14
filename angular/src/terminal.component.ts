@@ -7,7 +7,7 @@ const PERSISTENT_REQUIRED='A verificação exige o supervisor persistente na VPS
 const ID=/^[a-f0-9]{32}$/;
 class TerminalHttpError extends Error {constructor(readonly status:number,readonly memoryOnly=false){super('HTTP '+status);}}
 
-type SshStatus={enabled:boolean;configured:boolean};
+type SshStatus={enabled:boolean;configured:boolean;taskMode?:'temporary'|'persistent'};
 type Execution={exitCode:number|null;output:string;truncated:boolean;timedOut:boolean};
 type TerminalReceipt={id:string;state:TerminalJob['state'];confirmedAt:string;startedAt:string;finishedAt:string|null;exitCode:number|null;output:string;outputOmitted:boolean;truncated:boolean;retentionSeconds:number;retentionMaxJobs:number};
 type TerminalJob={id:string;state:'running'|'completed'|'failed'|'cancelled'|'timed_out';
@@ -71,13 +71,18 @@ export class TerminalComponent implements OnInit,OnDestroy {
   }
   readonly offerNewCommand=signal(false);
   readonly detached=signal(false);
+  canDetachMissing():boolean{
+    const mode=this.status()?.taskMode;
+    // Older API revisions showed this option only after the explicit 409.
+    return mode==='temporary'||(mode===undefined&&this.offerNewCommand());
+  }
   private canReconcile():boolean{
     return !this.destroyed&&!this.serverRecovery()&&!this.viewedId()&&this.missing()&&this.uncertain()&&
       !this.busy()&&!this.checking()&&!this.verifyingMissing()&&this.status()?.configured===true&&this.status()?.enabled===true;
   }
   async detachMissing():Promise<void>{
     const id=this.trackedId();
-    if(!id||!ID.test(id)||!this.offerNewCommand()||!this.canReconcile())return;
+    if(!id||!ID.test(id)||!this.canDetachMissing()||!this.canReconcile())return;
     this.verifyingMissing.set(true);
     const epoch=++this.jobEpoch;
     try{
@@ -101,7 +106,7 @@ export class TerminalComponent implements OnInit,OnDestroy {
   }
   async releaseMissing():Promise<void>{
     const id=this.trackedId();
-    if(!id||!this.canReconcile())return;
+    if(!id||this.canDetachMissing()||!this.canReconcile())return;
     this.offerNewCommand.set(false);
     this.verifyingMissing.set(true);
     const epoch=++this.jobEpoch; // Ignore observations started before host reconciliation.
@@ -309,7 +314,8 @@ export class TerminalComponent implements OnInit,OnDestroy {
     this.checking.set(true);
     try{
       const status=await this.api<SshStatus>('/terminal/ssh/status');
-      if(typeof status.enabled!=='boolean'||typeof status.configured!=='boolean')throw Error('Estado SSH inválido.');
+      if(typeof status.enabled!=='boolean'||typeof status.configured!=='boolean'||
+        (status.taskMode!==undefined&&status.taskMode!=='temporary'&&status.taskMode!=='persistent'))throw Error('Estado SSH inválido.');
       if(this.destroyed)return;
       this.status.set(status);
       if(!status.enabled||!status.configured){this.cancel();this.uncertain.set(true);}

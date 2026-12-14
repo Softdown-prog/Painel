@@ -6,7 +6,7 @@
 import {spawn} from 'node:child_process';
 import {randomBytes,createHash} from 'node:crypto';
 import type {IncomingMessage,ServerResponse} from 'node:http';
-import {terminalSshConfig} from './terminal-ssh.ts';
+import {terminalSshConfig,terminalTaskMode} from './terminal-ssh.ts';
 import {PersistentTerminalJobManager} from './terminal-persistent.ts';
 
 const MAX_COMMAND_BYTES=4*1024*1024;
@@ -186,7 +186,7 @@ export class TerminalJobManager {
 
 const manager=new TerminalJobManager();
 const persistentManager=new PersistentTerminalJobManager();
-export function terminalJobManager(){return process.env['PANEL_TERMINAL_PERSISTENT']==='1'?persistentManager:manager;}
+export function terminalJobManager(){return terminalTaskMode()==='persistent'?persistentManager:manager;}
 export async function handleSshTerminalJobRoute(req:IncomingMessage,res:ServerResponse,deps:Deps):Promise<boolean>{
  const url=new URL(req.url||'/','http://panel.local');
  const path=url.pathname;

@@ -66,11 +66,11 @@
   @if(!viewedId()&&detached()&&!uncertain()){
     <p role="status">A tarefa anterior ficou no histórico com estado desconhecido. Digite um comando novo; nada foi reenviado.</p>
   }
-  @if(!viewedId()&&missing()&&uncertain()&&offerNewCommand()){
-    <p>Em modo temporário, a API só verifica as tarefas que conhece. Ela não consegue confirmar se o envio anterior acabou. Não repita o comando antigo.</p>
+  @if(!viewedId()&&missing()&&uncertain()&&canDetachMissing()){
+    <p>A tarefa anterior não precisa ser recuperada. O Painel vai conferir se a API vê alguma tarefa ativa, sem reenviar ou cancelar nada. O resultado da tarefa antiga não será confirmado.</p>
     <button type="button" (click)="detachMissing()" [disabled]="verifyingMissing()||busy()||checking()||serverRecovery()">Encerrar acompanhamento e preparar um comando novo</button>
   }
-  @if(!viewedId()&&missing()&&uncertain()&&!offerNewCommand()){
+  @if(!viewedId()&&missing()&&uncertain()&&!canDetachMissing()){
     <p>A VPS precisa verificar o envio anterior antes de liberar outro. A verificação não repete nem cancela comandos.</p>
     <button type="button" (click)="releaseMissing()" [disabled]="verifyingMissing()||busy()||checking()||serverRecovery()">
       {{verifyingMissing()?'Verificando na VPS…':'Verificar e liberar novo comando'}}
