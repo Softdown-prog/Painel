@@ -13,6 +13,19 @@ type Deps = {
 // Send multi-line scripts via SSH stdin; bound the per-request memory use.
 const MAX_COMMAND_BYTES = 4 * 1024 * 1024;
 const MAX_OUTPUT = 24 * 1024;
+const DIAGNOSTICS = new Map<string, string>([
+  ['resources', 'df -h / && free -h'],
+  ['a7-inventory', [
+    'set -eu',
+    'printf "Contêineres A7 (inclui parados):\\n"',
+    "containers=$(docker ps -a --format '{{.Names}} {{.Image}} {{.Status}}')",
+    `printf '%s\\n' "$containers" | awk 'tolower($0) ~ /(^|[-/ ])a7([-/: ]|$)/'`,
+    'printf "Imagens A7 locais:\\n"',
+    "images=$(docker image ls --format '{{.Repository}}:{{.Tag}} {{.ID}}')",
+    `printf '%s\\n' "$images" | awk 'tolower($0) ~ /(^|[-/ ])a7([-/: ]|$)/'`,
+  ].join('\n')],
+]);
+let diagnosing = false;
 let executing = false;
 export function terminalSshConfig() {
   const host = process.env['PANEL_TERMINAL_SSH_HOST'] || '';
@@ -76,8 +89,9 @@ export function executeSshCommand(command: string): Promise<SSHResult> {
   });
 }
 export async function handleSshTerminalRoute(req: IncomingMessage, res: ServerResponse, deps: Deps): Promise<boolean> {
-  const path = new URL(req.url || '/', 'http://panel.local').pathname;
-  if (!['/terminal/ssh/status', '/terminal/ssh/exec'].includes(path))
+  const url = new URL(req.url || '/', 'http://panel.local');
+  const path = url.pathname;
+  if (!['/terminal/ssh/status', '/terminal/ssh/exec', '/terminal/ssh/diagnostics'].includes(path))
     return false;
   const enabled = deps.enabled ?? process.env['PANEL_TERMINAL_SSH_ENABLED'] === '1';
   if (path === '/terminal/ssh/status' && req.method === 'GET') {
@@ -89,6 +103,25 @@ export async function handleSshTerminalRoute(req: IncomingMessage, res: ServerRe
   if (!enabled) { deps.send(res, 403, { error: 'Terminal Linux não habilitado na VPS.' }); return true; }
   if (!deps.execute && !terminalSshConfig().valid) {
     deps.send(res, 503, { error: 'Falta configurar o acesso SSH da VPS. Confira o manual do Terminal.' }); return true;
+  }
+  if (path === '/terminal/ssh/diagnostics' && req.method === 'POST') {
+    const input = await deps.body(req);
+    const key = input['check'];
+    const command = Object.keys(input).length === 1 && !url.search && typeof key === 'string' ? DIAGNOSTICS.get(key) : undefined;
+    if (!command) { deps.send(res, 400, {error: 'Diagnóstico não permitido.'}); return true; }
+    if (diagnosing) { deps.send(res, 429, {error: 'Já existe uma consulta de diagnóstico.'}); return true; }
+    diagnosing = true;
+    try {
+      const result = await (deps.execute || executeSshCommand)(command);
+      if (result.exitCode !== 0 || result.timedOut) {
+        deps.send(res, 502, {error: 'A VPS não concluiu a consulta de diagnóstico.'});
+      } else {
+        deps.send(res, 200, {output: result.output, truncated: result.truncated});
+      }
+    } catch {
+      deps.send(res, 502, {error: 'A VPS não concluiu a consulta de diagnóstico.'});
+    } finally { diagnosing = false; }
+    return true;
   }
   if (path === '/terminal/ssh/exec' && req.method === 'POST') {
     const data = await deps.body(req);

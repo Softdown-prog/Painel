@@ -20,7 +20,7 @@
     <section class="job-status" aria-label="Bloqueio de novas execuções">
       <strong>Novos comandos bloqueados</strong>
       <p>ID que bloqueia o Terminal: {{trackedId()}}</p>
-      <p>{{uncertain()?(missing()?'Tarefa não localizada — execução não confirmada.':'Estado da execução não confirmado.'):'Tarefa em execução.'}} Consultar outro ID não libera este bloqueio.</p>
+      <p>{{uncertain()?(missing()?'Tarefa não localizada — execução não confirmada.':'Estado da execução não confirmado.'):'Tarefa em execução.'}} Consultar outro ID não libera este bloqueio. @if(missing()){A consulta automática foi pausada; você pode verificar manualmente.}</p>
       @if(uncertain()&&lastConfirmed()){<p>Último estado confirmado: {{stateLabel(lastConfirmed()!)}} · {{confirmedAt()}}. Não é uma confirmação do estado atual.</p>}
     </section>
   }
@@ -76,6 +76,17 @@
       {{verifyingMissing()?'Verificando na VPS…':'Verificar e liberar novo comando'}}
     </button>
   }
+  <section class="result" aria-label="Diagnósticos da VPS">
+    <h3>Diagnósticos da VPS</h3>
+    <p>Consultas fixas de leitura. Não reabrem, cancelam ou reenviam tarefas anteriores.</p>
+    <div class="actions">
+      <button type="button" (click)="diagnose('resources')" [disabled]="diagnosticLoading()||!status()?.configured||!status()?.enabled">Consultar disco e memória</button>
+      <button type="button" (click)="diagnose('a7-inventory')" [disabled]="diagnosticLoading()||!status()?.configured||!status()?.enabled">Consultar imagens e contêineres do A7</button>
+    </div>
+    @if(diagnosticLoading()){<p role="status">Consultando a VPS…</p>}
+    @if(diagnosticError()){<p role="alert">{{diagnosticError()}}</p>}
+    @if(diagnosticResult()!==null){<pre tabindex="0">{{diagnosticResult()}}</pre>}
+  </section>
   <div class="presets" aria-label="Exemplos de comandos somente leitura">
     @for(example of snippets; track example){<button type="button" [disabled]="serverRecovery()||viewedId()||busy()||uncertain()||job()?.state==='running'" (click)="choose(example)">{{example}}</button>}
   </div>

@@ -653,3 +653,33 @@ test('mode without persistent supervisor can leave the missing job in history an
  expect(sent).toHaveLength(1);
  expect(sent[0].requestId).not.toBe(old);
 });
+
+test('tarefa 404 para o polling automático mas permite diagnóstico fixo independente',async({page})=>{
+ const old='a'.repeat(32);let checks=0;const posts=[];
+ await page.clock.install();
+ await page.addInitScript(id=>localStorage.setItem('panel.terminal.ids.v1',JSON.stringify([id])),old);
+ await page.route('**/api/**',async route=>{
+  const req=route.request(), path=new URL(req.url()).pathname.slice(4);
+  if(req.method()==='POST')posts.push({path,body:req.postDataJSON()});
+  let status=200,body={};
+  if(path==='/session')body={authenticated:true,setupRequired:false};
+  else if(path==='/terminal/ssh/status')body={enabled:true,configured:true};
+  else if(path==='/terminal/ssh/jobs/'+old){checks++;status=404;body={error:'Tarefa não encontrada'};}
+  else if(path==='/terminal/ssh/diagnostics')body={output:'a7-execution:core abc123',truncated:false};
+  else{status=404;body={error:'Não esperado'};}
+  await route.fulfill({status,contentType:'application/json',body:JSON.stringify(body)});
+ });
+ await page.goto('/angular/#terminal');
+ const guard=page.getByRole('region',{name:'Bloqueio de novas execuções'});
+ await expect(guard).toContainText('consulta automática foi pausada');
+ const before=checks;
+ await page.clock.runFor(6500);
+ expect(checks).toBe(before);
+ await page.getByRole('button',{name:'Consultar imagens e contêineres do A7'}).click();
+ await expect(page.getByRole('region',{name:'Diagnósticos da VPS'}).locator('pre')).toContainText('a7-execution:core abc123');
+ await expect(page.locator('#sshCommand')).toBeDisabled();
+ await expect(guard).toContainText(old);
+ expect(posts).toEqual([{path:'/terminal/ssh/diagnostics',body:{check:'a7-inventory'}}]);
+ await page.getByRole('button',{name:'Retomar última tarefa'}).click();
+ await expect.poll(()=>checks).toBeGreaterThan(before);
+});

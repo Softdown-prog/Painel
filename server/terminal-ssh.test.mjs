@@ -56,3 +56,24 @@ test('SSH executor accepts 100KB multi-line commands and rejects invalid input',
   assert.equal((await c.call('/terminal/ssh/exec','POST',{command:'uptime',password:'secret'})).status,400);
   assert.equal(c.executions.length,2);
 });
+
+test('diagnostics accept only fixed checks without entering the job queue',async()=>{
+  const c=client();
+  const path='/terminal/ssh/diagnostics';
+  assert.equal((await c.call(path,'POST',{check:'a7-inventory'})).status,200);
+  assert.match(c.executions[0],/docker image ls/);
+  assert.match(c.executions[0],/docker ps -a/);
+  for(const input of [{check:'a7-inventory; whoami'},{check:'__proto__'},{check:'resources',command:'whoami'},{}]){
+    assert.equal((await c.call(path,'POST',input)).status,400);
+  }
+  assert.equal((await c.call(path+'?exec=1','POST',{check:'resources'})).status,400);
+  assert.equal((await c.call(path,'GET')).status,405);
+  assert.equal((await c.call(path,'POST',{check:'resources'},{enabled:false})).status,403);
+  assert.equal(c.executions.length,1);
+});
+test('diagnostics do not return partial administrative shell errors as a result',async()=>{
+  const c=client(async()=>({exitCode:1,output:'private detail',truncated:false,timedOut:false}));
+  const response=await c.call('/terminal/ssh/diagnostics','POST',{check:'resources'});
+  assert.equal(response.status,502);
+  assert.doesNotMatch(JSON.stringify(response.data),/private detail/);
+});

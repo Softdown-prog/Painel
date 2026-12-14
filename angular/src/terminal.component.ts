@@ -269,7 +269,7 @@ export class TerminalComponent implements OnInit,OnDestroy {
       this.detached.set(detached);
       this.history.set(ids);this.trackedId.set(detached?null:ids[0]??null);this.restoreConfirmation(this.trackedId());}
     catch{this.uncertain.set(true);this.error.set('Histórico indisponível. A execução fica bloqueada até validar a recuperação.');}
-    this.polling=setInterval(()=>{if(!this.busy()&&!this.destroyed&&(this.uncertain()||this.job()?.state==='running')){if(this.status()?.configured)void this.pollJob();else void this.refresh();}},2000);
+    this.polling=setInterval(()=>{if(!this.busy()&&!this.destroyed&&!this.missing()&&(this.uncertain()||this.job()?.state==='running')){if(this.status()?.configured)void this.pollJob();else void this.refresh();}},2000);
     void this.refresh();
   }
   ngOnDestroy():void {
@@ -316,6 +316,22 @@ export class TerminalComponent implements OnInit,OnDestroy {
       else await this.pollJob();
     }catch(error){if(!this.destroyed){this.status.set(null);this.cancel();this.communicationLost(error);}}
     finally{this.checking.set(false);}
+  }
+  readonly diagnosticLoading=signal(false);
+  readonly diagnosticResult=signal<string|null>(null);
+  readonly diagnosticError=signal('');
+  async diagnose(check:'resources'|'a7-inventory'):Promise<void>{
+    if(this.destroyed||this.diagnosticLoading()||!this.status()?.configured||!this.status()?.enabled)return;
+    this.diagnosticLoading.set(true);
+    this.diagnosticResult.set(null);
+    this.diagnosticError.set('');
+    try{
+      const result=await this.api<{output:string;truncated:boolean}>('/terminal/ssh/diagnostics','POST',{check});
+      if(typeof result.output!=='string'||typeof result.truncated!=='boolean')throw Error('Diagnóstico inválido.');
+      if(!this.destroyed)this.diagnosticResult.set(result.output+(result.truncated?'\n[Saída truncada pelo servidor.]':''));
+    }catch{
+      if(!this.destroyed)this.diagnosticError.set('Não foi possível consultar a VPS. O acompanhamento anterior não foi alterado.');
+    }finally{this.diagnosticLoading.set(false);}
   }
   choose(value:string):void {
     if(this.busy()||this.destroyed||this.viewedId()||this.uncertain()||this.job()?.state==='running')return;
