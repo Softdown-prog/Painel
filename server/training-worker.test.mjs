@@ -30,3 +30,11 @@ test('preflight is read-only and projects only recognized readiness',async()=>{
  await handleTrainingWorker(req,res,send,unexpectedBody,true,async()=>({readiness:'/private'}));
  assert.deepEqual(body,{readiness:'unavailable'});
 });
+
+test('disabled worker rejects before invoking and releases the pending submission',async()=>{
+ let called=false;
+ await handleTrainingWorker({method:'POST',url:'/training/dataset-forge/worker'},{setHeader(){}},(_,status,data)=>{
+  assert.equal(status,503);assert.equal(data.code,'not_started');
+ },async()=>({}),false,async()=>{called=true;});
+ assert.equal(called,false);
+});
