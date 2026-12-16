@@ -7,7 +7,7 @@ type Config={origin:string|undefined;token:string|undefined;submit?:boolean};
 const ID=/^[A-Za-z0-9][A-Za-z0-9_-]{0,79}$/;
 const SHA=/^[a-f0-9]{64}$/;
 const STATES=['queued','running','completed','failed','cancelled','interrupted'];
-const KINDS=['primitive','object','anatomy','appearance','image','foliage','wood','rock','character'];
+const KINDS=['primitive','object','anatomy','appearance','image','foliage','wood','rock','character','code'];
 const PHASES=['queued','starting','load_and_verify','publish','completed','failed','cancelled','interrupted','export','generate','generate:train','generate:validation','generate:test','train','training','epoch','validation','checkpoint'];
 function object(v:unknown):Obj{if(!v||typeof v!=='object'||Array.isArray(v))throw Error('invalid record');return v as Obj;}
 function array(v:unknown):unknown[]{if(!Array.isArray(v)||v.length>2000)throw Error('invalid collection');return v;}

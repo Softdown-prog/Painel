@@ -191,3 +191,31 @@ test('checkpoint comparison displays shared validation evidence and blocks incom
  await expect(c.getByRole('row',{name:/Cobertura/})).toHaveCount(0);
  expect(posts).toBe(0);
 });
+
+test('A7 requires matching checks and manifest, downgrades stale readings and stays read only',async({page})=>{
+ const id='advanced-112-36360d7a82ea3e6322cbd0f9a7e89d17ffd2f4c9';
+ const stamp=new Date().toISOString();
+ let mode='partial',writes=0;
+ await page.route('**/api/**',async route=>{
+  const req=route.request(),path=new URL(req.url()).pathname;
+  if(req.method()!=='GET'&&path.startsWith('/api/training/'))writes++;
+  if(path==='/api/session')return route.fulfill({json:{authenticated:true,setupRequired:false}});
+  if(path!=='/api/training/asset-forge-2d'||mode==='offline')return route.fulfill({status:503,json:{code:'unavailable'}});
+  const jobs=[{id,datasetId:id,operation:'generate',status:'completed',phase:'completed',total:16800,done:16800,updatedAt:stamp,progressRecent:true}];
+  const datasets=[{id,kind:'code',completedAt:stamp,metadataSha256:'b'.repeat(64),splits:{train:3360,validation:3360,test:mode==='partial'?0:3360}}];
+  return route.fulfill({json:{source:'asset-forge-2d',observedAt:stamp,jobs,datasets,models:[],jobCount:1,datasetCount:1,modelCount:0,invalidCount:0}});
+ });
+ await page.setViewportSize({width:360,height:800});
+ await page.goto('/angular/#training');
+ const lab=page.getByRole('region',{name:'Central de treinamento'});
+ await lab.getByRole('button',{name:'Asset Forge 2D',exact:true}).click();
+ await expect(lab.getByText(/confirmação do lote está incompleta/)).toBeVisible();
+ mode='ready';await lab.getByRole('button',{name:'Atualizar leitura'}).click();
+ await expect(lab.getByText(/Lote homologado na origem/)).toBeVisible();
+ await expect(lab.getByText(/16800 verificações/)).toBeVisible();
+ await expect(lab.getByRole('button',{name:'Preparar treinamento'})).toHaveCount(0);
+ mode='offline';await lab.getByRole('button',{name:'Atualizar leitura'}).click();
+ await expect(lab.getByText(/Leitura anterior/)).toBeVisible();
+ await expect(lab.getByText(/Lote homologado na origem/)).toHaveCount(0);
+ expect(writes).toBe(0);
+});

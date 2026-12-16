@@ -10,6 +10,14 @@
   <p>Última leitura da fonte: {{format(s.observedAt)}}</p>
   <div class="totals"><div><strong>{{s.jobCount}}</strong> tarefas</div><div><strong>{{s.datasetCount}}</strong> datasets</div><div><strong>{{s.modelCount}}</strong> checkpoints registrados</div></div>
   @if(s.invalidCount){<p class="warning">{{s.invalidCount}} registros inválidos na origem.</p>}
+  @if(advanced();as status){
+   <article aria-label="Homologação de código A7">
+    <h2>A7 · Advanced 112</h2>
+    <p role="status">{{status}}</p>
+    <p>Meta de 5.040 exemplos Python e 5.040 TypeScript. A barra conta verificações, que podem incluir várias por exemplo.</p>
+    <a href="https://github.com/Softdown-prog/A7-forge-2D-/actions/workflows/a7-advanced-112.yml" target="_blank" rel="noopener noreferrer">Consultar homologação no GitHub Actions</a>
+   </article>
+  }
   <h2>Fila e histórico de treinamento</h2>
   <label class="job-search">Buscar tarefa, dataset ou checkpoint<input type="search" maxlength="80" autocomplete="off" [value]="query()" (input)="search($event)" /></label>
   @if(query()&&s.jobs.length){<p role="status">{{visibleJobs().length}} de {{s.jobs.length}} tarefas recebidas.</p>}
@@ -19,14 +27,15 @@
    <article>
     <button type="button" class="job" [attr.aria-expanded]="selected()===j.id" (click)="selected.set(selected()===j.id?null:j.id)">{{j.id}} — {{state(j)}}</button>
     <p>{{j.operation==='train'?'Treinamento':'Geração de dataset'}} · {{j.datasetId}} · {{label(j.phase)}}</p>
-    @if(j.done!==null&&j.total!==null&&j.total>0){<progress [value]="j.done" [max]="j.total" [attr.aria-label]="'Progresso da etapa de '+j.id"></progress><span> {{j.done}} / {{j.total}} da etapa</span>}
+    @if(j.done!==null&&j.total!==null&&j.total>0){<progress [value]="j.done" [max]="j.total" [attr.aria-label]="'Progresso da etapa de '+j.id"></progress><span> {{j.done}} / {{j.total}} {{advanced()&&j.operation==='generate'?'verificações':'da etapa'}}</span>}
     @if(selected()===j.id){<p>Última atualização da tarefa: {{format(j.updatedAt)}}. Checkpoint solicitado: {{j.runId??'Não se aplica'}}.</p>}
    </article>
   }
   @if(s.jobCount>s.jobs.length){<p>Exibindo as 200 tarefas mais recentes.</p>}
   <h2>Datasets disponíveis</h2>
   @if(!s.datasets.length){<p>Nenhum dataset registrado.</p>}
-  @for(d of s.datasets;track d.id){<article><strong>{{d.id}}</strong><p>{{d.kind??'Categoria não informada'}} · {{format(d.completedAt)}}</p>
+  @for(d of s.datasets;track d.id){<article><strong>{{d.id}}</strong><p>{{d.kind==='code'?'Código':(d.kind??'Categoria não informada')}} · {{format(d.completedAt)}}</p>
+   @if(d.metadataSha256){<p>SHA-256 do manifesto <code>{{d.metadataSha256}}</code></p>}
    @if(d.splits;as splits){<p>Treino: {{splits['train']??'—'}} · Validação: {{splits['validation']??'—'}} · Teste: {{splits['test']??'—'}}</p>}
   </article>}
   @if(s.datasetCount>s.datasets.length){<p>Exibindo 200 registros.</p>}
@@ -41,11 +50,13 @@
   @if(source()==='dataset-forge'&&!authLost()&&s.models.length>1){<panel-training-compare [models]="s.models"/>}
   @if(s.modelCount>s.models.length){<p>Exibindo 200 registros.</p>}
  }@else if(!issue()){<p role="status">Consultando a fonte de treinamento…</p>}
- <h2>Solicitar treinamento</h2>
+
  @if(source()==='dataset-forge'&&!authLost()){
+  <h2>Solicitar treinamento</h2>
   @if(pending()){<p role="status" class="warning">ID pendente: {{pending()}}. Consulte a mesma tarefa; não envie novamente.</p>}
   @if(submitMessage()){<p role="status">{{submitMessage()}}</p>}
   @if(snapshot()?.submissionEnabled===true){
+   @if(!eligible().length){<p>Nenhum dataset compatível disponível. Gere um lote de primitivas, objetos, anatomia ou aparência.</p>}
    <p>Inclui uma tarefa na fila original. O worker autorizado executa quando houver capacidade; entrar na fila não significa que o treinamento iniciou.</p>
    <label for="training-dataset">Dataset</label><select id="training-dataset" [value]="dataset()" (change)="edit('dataset',$event)" [disabled]="sending()||!!pending()"><option value="">Selecione um dataset</option>@for(d of eligible();track d.id){<option [value]="d.id">{{d.id}}</option>}</select>
    <label>Épocas<input type="number" min="1" max="1000" [value]="epochs()" (input)="edit('epochs',$event)" [disabled]="sending()||!!pending()" /></label>
@@ -53,9 +64,11 @@
    <label>Threads de CPU<input type="number" min="1" max="2" [value]="threads()" (input)="edit('threads',$event)" [disabled]="sending()||!!pending()" /></label>
    <button type="button" [disabled]="!canPrepare()" (click)="prepare()">Preparar treinamento</button>
    @if(proposal();as p){<article><p>Confirmar: {{p.dataset}} · {{p.epochs}} épocas · lote {{p.batchSize}} · {{p.threads}} threads.</p><p>ID: {{p.id}}</p><button type="button" [disabled]="!canPrepare()" (click)="submit()">Confirmar e colocar na fila</button> <button type="button" (click)="proposal.set(null)">Cancelar preparação</button></article>}
-  }@else{<p>Envio desabilitado: o operador precisa homologar a origem, o worker e os limites antes de habilitar.</p>}
- }@else{<p>Envio não disponível para esta fonte.</p>}
- @if(source()==='dataset-forge'&&!authLost()&&snapshot()){<panel-training-worker/>}
+  }@else if(snapshot()&&!issue()){<p>Envio desabilitado: o operador precisa homologar a origem, o worker e os limites antes de habilitar.</p>}
+  }@else if(!authLost()){<p>Somente consulta. O treinamento de código usa o treinador do A7 fora da fila de modelos visuais.</p>}
+ @if(source()==='dataset-forge'&&!authLost()&&snapshot()&&!issue()){<panel-training-worker/>}
+ @if(source()==='dataset-forge'&&!authLost()){
  <h2>Métricas e execução</h2>
  <p>Histórico de loss disponível para checkpoints concluídos com relatório exportado; loss ao vivo e prévias verificadas ainda não estão integradas. O controle do executor depende de instalação e homologação na VPS. A solicitação usa a fila existente, sem iniciar um container diretamente. A tela não oferece shell, downloads de pesos ou comandos arbitrários.</p>
+ }
 </section>

@@ -1,0 +1,34 @@
+# Optional overlay. Recreate the reader with the API (shared loopback).
+services:
+  api:
+    environment:
+      PANEL_ASSET_FORGE_ORIGIN: http://127.0.0.1:8786
+      PANEL_ASSET_FORGE_TOKEN: "${PANEL_ASSET_FORGE_TOKEN:?token privado obrigatório}"
+  a7-reader:
+    image: "${A7_READER_IMAGE:?imagem Python 3.11 ou posterior fixada por digest}"
+    network_mode: service:api
+    user: "${A7_READER_UID:?UID do operador}:${A7_READER_GID:?GID do operador}"
+    entrypoint: ["python3", "-IB", "/reader.py"]
+    environment:
+      A7_OPERATOR_ROOT: "${A7_OPERATOR_ROOT:?diretório privado obrigatório}"
+      PANEL_ASSET_FORGE_TOKEN: "${PANEL_ASSET_FORGE_TOKEN:?token privado obrigatório}"
+    volumes:
+      - type: bind
+        source: "${A7_READER_SCRIPT:?caminho absoluto do panel.py revisado}"
+        target: /reader.py
+        read_only: true
+        bind:
+          create_host_path: false
+      - type: bind
+        source: "${A7_OPERATOR_ROOT}/advanced-112-36360d7a82ea3e6322cbd0f9a7e89d17ffd2f4c9"
+        target: "${A7_OPERATOR_ROOT}/advanced-112-36360d7a82ea3e6322cbd0f9a7e89d17ffd2f4c9"
+        read_only: true
+        bind:
+          create_host_path: false
+    restart: unless-stopped
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    mem_limit: 96m
+    cpus: "0.5"
+    pids_limit: 24

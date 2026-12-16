@@ -17,3 +17,11 @@ test('worker route is disabled by default configuration, accepts only typed conf
  await handleTrainingWorker(req,res,send,parse,true,async()=>{throw Error('private');});assert.equal(status,503);assert.equal(body.code,'worker_unavailable');
  await handleTrainingWorker({...req,method:'DELETE'},res,send,parse,true,invoke);assert.equal(status,405);
 });
+
+test('disabled worker rejects before invoking and releases the pending submission',async()=>{
+ let called=false;
+ await handleTrainingWorker({method:'POST',url:'/training/dataset-forge/worker'},{setHeader(){}},(_,status,data)=>{
+  assert.equal(status,503);assert.equal(data.code,'not_started');
+ },async()=>({}),false,async()=>{called=true;});
+ assert.equal(called,false);
+});

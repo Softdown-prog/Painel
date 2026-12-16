@@ -42,3 +42,27 @@ test('training submission is opt-in, validates exact limits, enqueues once and r
  fail=true;await handleTrainingLab(req,res,send,cfg,fetcher,async()=>payload);assert.equal(status,503);assert.equal(body.code,'submission_uncertain');assert.equal(calls.filter(c=>c.method==='POST').length,2);
  await handleTrainingLab({url:'/training/dataset-forge/jobs/'+id,method:'GET'},res,send,cfg,fetcher);assert.equal(status,200);assert.equal(body.job.id,id);assert.equal(calls.filter(c=>c.method==='POST').length,2);assert.ok(calls.every(c=>!c.path.endsWith('run-next')));
 });
+
+test('A7 code batches preserve manifest and partition counts without opening visual training',async()=>{
+ const id='advanced-112-'+'a'.repeat(40);
+ const splits=Object.fromEntries(['train','validation','test'].map(k=>[k,{count:3360}]));
+ const batch={datasets:[{id,status:'ready',kind:'code',metadata_sha256:'a'.repeat(64),splits}],runs:[],invalid:[]};
+ const generated={id,request:{operation:'generate',parameters:{name:id}},status:'completed',phase:'completed',updated_at:time,done:16800,total:16800};
+ const calls=[];
+ const fetcher=async(url,opts)=>{
+  calls.push(opts.method);
+  return Response.json(url.pathname.endsWith('catalog')?batch:[generated]);
+ };
+ const cfg=()=>({origin:'http://reader.internal',token:'t'.repeat(32),submit:true});
+ const res={setHeader(){}};
+ let status,body;
+ const send=(_,s,v)=>{status=s;body=v;};
+ await handleTrainingLab({url:'/training/asset-forge-2d',method:'GET'},res,send,cfg,fetcher);
+ assert.equal(status,200);assert.equal(body.submissionEnabled,false);
+ assert.equal(body.jobs[0].total,16800);assert.equal(body.datasets[0].kind,'code');
+ assert.equal(body.datasets[0].metadataSha256,'a'.repeat(64));
+ assert.deepEqual(body.datasets[0].splits,{train:3360,validation:3360,test:3360});
+ await handleTrainingLab({url:'/training/dataset-forge/jobs',method:'POST'},res,send,cfg,fetcher,
+  async()=>({id:'panel-'+'b'.repeat(32),dataset:id,epochs:1,batchSize:1,threads:1,confirm:true}));
+ assert.equal(status,409);assert.deepEqual(calls,['GET','GET','GET']);
+});

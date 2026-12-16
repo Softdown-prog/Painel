@@ -32,7 +32,7 @@ export async function handleTrainingWorker(req:IncomingMessage,res:ServerRespons
  const match=url.pathname===path?null:url.pathname.slice(path.length+1);
  if(url.search||(match!==null&&!ID.test(match))){send(res,404,{error:'Controle não encontrado.'});return true;}
  if(req.method!=='GET'&&!(req.method==='POST'&&match===null)){send(res,405,{error:'Operação não autorizada.'});return true;}
- if(!enabled){send(res,503,{code:'worker_disabled',error:'Executor ainda não habilitado.'});return true;}
+ if(!enabled){send(res,503,{code:req.method==='POST'?'not_started':'worker_disabled',error:'Executor ainda não habilitado.'});return true;}
  let command:Command;
  if(req.method==='POST'){
   try{
