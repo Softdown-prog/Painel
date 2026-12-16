@@ -1,3 +1,11 @@
+### 2026-12-16 — Central de treinamento e homologação de código A7
+
+Código em e2cd4d8f590b691983ac1c9d2546713c1b3b6ffb, base ec3f2101. Em /angular/#training, Asset Data Forge mantém confirmação explícita para a fila visual. Asset Forge 2D acompanha Advanced 112 em modo de leitura. As 16.800 verificações não representam o número de exemplos. A conclusão exige tarefa concluída e catálogo compatível com o manifesto da revisão. A conferência dos arquivos é responsabilidade do adaptador. Não há endpoint de treinamento de código no adaptador A7 62239b3.
+
+Configuração opcional no servidor, sem alteração no Compose padrão. Combinar server/compose.yaml e server/compose.a7-readonly.yaml somente após a criação do diretório privado do lote no host. Configurar PANEL_ASSET_FORGE_TOKEN aleatório de 32 a 256 caracteres ASCII visíveis, A7_READER_IMAGE Python 3.11+ por digest, A7_READER_SCRIPT apontando ao arquivo revisado tools/a7_advanced_112/panel.py do A7, A7_OPERATOR_ROOT absoluto conforme o gerador, A7_READER_UID e A7_READER_GID numéricos do operador sem privilégios. Não versionar credenciais. Validar com docker compose -f server/compose.yaml -f server/compose.a7-readonly.yaml config --quiet. Recriar o leitor junto da API quando ela for substituída. O leitor usa o loopback da API, sem porta publicada e com o lote montado somente para leitura no mesmo caminho absoluto. Não habilita o worker nem o envio de tarefas.
+
+Validação local com Node 24, 10 testes de servidor aprovados, adaptador HTTP real com dados de teste válidos e adulterados, sintaxe do cenário Playwright e leitura YAML. CI, build Angular, execução Playwright, Compose real, publicação e VPS pendentes. Sem treino ou promoção.
+
 ### 2026-12-11 — Comparação de checkpoints (main)
 
 Base `600fa34`, preservado PR #221. Comparação GET das exportações verificadas com gates de treinador/schema, hashes dos dados e contagens, arquitetura registrada, diferença de métricas finais de validação e aviso de código sem revisão. UI confere hashes do catálogo; testes de contrato e navegador acrescentados. CI anterior 27d542a: 7/8 workflows; falhou deploy backend. CI novo pendente, sem comparação real/treino/instalação na VPS. Ver TRAINING-LAB.md.
