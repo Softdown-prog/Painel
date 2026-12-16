@@ -54,7 +54,7 @@
    <button type="button" [disabled]="!canPrepare()" (click)="prepare()">Preparar treinamento</button>
    @if(proposal();as p){<article><p>Confirmar: {{p.dataset}} · {{p.epochs}} épocas · lote {{p.batchSize}} · {{p.threads}} threads.</p><p>ID: {{p.id}}</p><button type="button" [disabled]="!canPrepare()" (click)="submit()">Confirmar e colocar na fila</button> <button type="button" (click)="proposal.set(null)">Cancelar preparação</button></article>}
   }@else{<p>Envio desabilitado: o operador precisa homologar a origem, o worker e os limites antes de habilitar.</p>}
- }@else{<p>Envio não disponível para esta fonte.</p>}
+ }@else if(!authLost()){<p>O Asset Forge 2D ainda não envia treinos por esta tela. O lote validado e o treinador de código precisam de integração própria; a fila de imagens do Asset Data Forge não é usada.</p>}
  @if(source()==='dataset-forge'&&!authLost()&&snapshot()){<panel-training-worker/>}
  <h2>Métricas e execução</h2>
  <p>Histórico de loss disponível para checkpoints concluídos com relatório exportado; loss ao vivo e prévias verificadas ainda não estão integradas. O controle do executor depende de instalação e homologação na VPS. A solicitação usa a fila existente, sem iniciar um container diretamente. A tela não oferece shell, downloads de pesos ou comandos arbitrários.</p>

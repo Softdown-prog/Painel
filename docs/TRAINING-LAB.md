@@ -58,3 +58,23 @@ Base 3a407db: cinco workflows concluídos com sucesso, incluindo Console CI 4868
 ## Comparação entre checkpoints (candidata)
 
 GET autenticado `/training/dataset-forge/metrics/compare/<referência>/<candidato>` reutiliza as duas exportações existentes. Exige IDs distintos, mesmo kind, schema/versão do treinador registrados, mesma identidade do dataset, SHA-256 do registro e dos dois splits, contagens iguais e arquitetura exportada compatível. Revisões de código divergentes (inclusive uma ausente) bloqueiam; ambas ausentes permitem comparação descritiva com aviso explícito, pois o gerenciador atual nem sempre registra revisão. O schema não assegura identidade de configuração/seed ou código. Só campos numéricos de validação conhecidos por família entram na tabela, sem strings livres, pesos, promoção ou comando. A diferença é candidato menos referência; erros condicionados a válidos precisam ser lidos com cobertura. Sem classificação automática de melhor modelo. O cliente confere os hashes de ambos contra catálogo, remove comparação ao trocar seleção/origem ou perder sessão e mantém último resultado explicitamente identificado após 502. Testes sintéticos; não representa comparação real na VPS. Base 600fa34 preserva PR #221 de evidências privadas. CI 27d542a: sete workflows verdes, deploy backend 48695587049 falhou; sem nova ativação ou instalação manual. CI deste incremento pendente.
+
+## Verificar se o executor pode iniciar
+
+Em **Treinamento de modelos → Asset Data Forge → Container de treinamento**,
+use **Verificar se pode iniciar**. A consulta autenticada e somente leitura
+`GET /training/dataset-forge/worker/preflight` não cria tarefa nem recibo.
+Ela distingue fila vazia, tarefa já em execução, pouca RAM, pouco disco,
+imagem não verificada, container anterior e estado incerto. O navegador recebe
+somente um código conhecido: não recebe caminhos, saídas ou argumentos.
+
+Após a verificação, **Preparar início do container** abre a confirmação.
+O controle local verifica novamente a fila e os recursos antes de aceitar,
+e o executor continua aplicando a trava e os limites ao iniciar. Uma condição
+que mudou não cria outra tentativa automaticamente. O botão continua opt-in.
+Atualizar só a interface/API não atualiza o controle local da VPS; um controle
+antigo não pode confirmar esta checagem. Não habilitar sem homologação de
+origem, biblioteca, imagem e consumidores da fila.
+
+A aba **Asset Forge 2D** informa que o treinador de código ainda precisa de
+integração própria. Não aponta para a fila de imagens nem inicia trabalhos do A7.

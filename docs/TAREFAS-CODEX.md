@@ -855,3 +855,11 @@ executor existentes `467bcad` saudaveis. Ver [Node e Rust](NODE-RUST-RUNTIME.md)
 - **Testes pré-merge aprovados:** Console CI [41321150631](https://github.com/Softdown-prog/Painel/actions/runs/41321150631) e **108/108 Playwright Chromium** (API simulada), incluindo três testes novos; admission Docker [41321150574](https://github.com/Softdown-prog/Painel/actions/runs/41321150574) e Rust/Node [41321150716](https://github.com/Softdown-prog/Painel/actions/runs/41321150716) aprovados.
 - **Frontend publicado:** ainda não confirmado neste registro; publicação Pages e imagem/staging disparadas separadamente no merge.
 - **VPS validada:** não; teste de cópia foi feito em navegador isolado, não em sessão autenticada de produção.
+
+### 2026-12-15 — Pré-checagem na Central de treinamento
+
+Base `ec3f2101b292`. Consulta somente leitura de prontidão antes da confirmação
+do executor do Dataset Forge, com revalidação no controle local. A aba de código
+diz o que falta sem reaproveitar a fila de imagens. Não habilita o executor, não
+altera VPS ou o gerador do Asset Forge 2D, nem inicia treino. Ver
+[prontidão na Central](TRAINING-LAB.md#verificar-se-o-executor-pode-iniciar).

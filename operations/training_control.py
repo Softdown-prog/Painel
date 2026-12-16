@@ -21,9 +21,10 @@ def timestamp():
 
 
 class Control:
-    def __init__(self, db, launch):
+    def __init__(self, db, launch, preflight):
         self.db = db
         self.launch = launch
+        self.preflight = preflight
         self.lock = threading.Lock()
         with closing(self.connect()) as c, c:
             c.execute("CREATE TABLE IF NOT EXISTS attempts(seq INTEGER PRIMARY KEY, id TEXT UNIQUE NOT NULL, status TEXT NOT NULL, updated TEXT NOT NULL)")
@@ -47,6 +48,12 @@ class Control:
                 row = c.execute("SELECT id,status,updated FROM attempts WHERE id=?", (request_id,)).fetchone()
             return {"latest": latest, "receipt": self.receipt(row)}
 
+    def readiness(self):
+        latest = self.status()["latest"]
+        if latest and latest["status"] != "finished":
+            return {"readiness": "attempt_unresolved"}
+        return {"readiness": self.preflight()}
+
     def start(self, request_id, expected):
         with self.lock, closing(self.connect()) as c:
             c.execute("BEGIN IMMEDIATE")
@@ -58,6 +65,10 @@ class Control:
             if (latest["id"] if latest else None) != expected or (latest and latest["status"] != "finished"):
                 c.rollback()
                 return {"error": "not_started"}
+            reason = self.preflight()
+            if reason != "ready":
+                c.rollback()
+                return {"error": "not_started", "readiness": reason}
             c.execute("INSERT INTO attempts(id,status,updated) VALUES(?,?,?)", (request_id, "accepted", timestamp()))
             c.commit()
             # Durable acceptance precedes launch. Failure or crash remains blocked.
@@ -89,6 +100,8 @@ class Control:
             raise ValueError("invalid ID")
         if op == "status" and set(request) == {"op"}:
             return self.status()
+        if op == "preflight" and set(request) == {"op"}:
+            return self.readiness()
         if op == "receipt" and set(request) == {"op", "id"} and request_id:
             return self.status(request_id)
         if op == "start" and set(request) == {"op", "id", "expected", "confirm"} and request_id and request["confirm"] is True:
@@ -138,7 +151,8 @@ def main():
     sock = runtime / "control.sock"
     # systemd owns the runtime directory. Never unlink an existing socket.
     with socketserver.UnixStreamServer(str(sock), Handler) as server:
-        server.control = Control(state / "receipts.sqlite3", lambda: worker.execute(path, uid, gid, a.image))
+        server.control = Control(state / "receipts.sqlite3", lambda: worker.execute(path, uid, gid, a.image),
+                                 lambda: worker.readiness(path, a.image))
         sock.chmod(0o600)
         server.serve_forever()
 
