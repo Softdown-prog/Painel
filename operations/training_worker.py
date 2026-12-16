@@ -57,11 +57,11 @@ def command(path, uid, gid, image):
             "--root", "/data", "run-next"]
 
 
-def docker_read(*args):
+def docker_read(*args, timeout=15):
     # Do not print inspect output or inherit a remote Docker context.
     env = {"PATH": "/usr/bin:/bin", "HOME": "/root", "DOCKER_HOST": "unix:///var/run/docker.sock"}
     return subprocess.run([DOCKER, *args], env=env, check=True, text=True,
-                          stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, timeout=15).stdout.strip()
+                          stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, timeout=timeout).stdout.strip()
 
 
 def check_queue(path):
@@ -71,24 +71,40 @@ def check_queue(path):
     # No write connection, migration, claim, or recovery.
     with sqlite3.connect(db.as_uri() + "?mode=ro", uri=True, timeout=2) as conn:
         if conn.execute("SELECT 1 FROM jobs WHERE status='running' LIMIT 1").fetchone():
-            raise ValueError("previous running job requires inspection")
+            raise AdmissionError("queue_running")
         if not conn.execute("SELECT 1 FROM jobs WHERE status='queued' LIMIT 1").fetchone():
-            raise ValueError("no queued job")
+            raise AdmissionError("queue_empty")
     conn.close()
 
 
-def admit(path, image):
+class AdmissionError(ValueError):
+    """Known read-only admission failure; no raw infrastructure content."""
+
+
+def admit(path, image, docker_timeout=15):
     if available_memory() < MEMORY + RESERVE:
-        raise ValueError("insufficient available RAM")
+        raise AdmissionError("memory_low")
     if shutil.disk_usage(path).free < 2 * 1024**3:
-        raise ValueError("insufficient free disk")
-    if docker_read("image", "inspect", "--format", "{{.Id}}", image) != image:
-        raise ValueError("local image not verified")
+        raise AdmissionError("disk_low")
+    if docker_read("image", "inspect", "--format", "{{.Id}}", image, timeout=docker_timeout) != image:
+        raise AdmissionError("image_unverified")
     # A running OR stopped container with this name is an unresolved attempt.
-    names = docker_read("container", "ls", "-a", "--format", "{{.Names}}").splitlines()
+    names = docker_read("container", "ls", "-a", "--format", "{{.Names}}", timeout=docker_timeout).splitlines()
     if NAME in names:
-        raise ValueError("previous worker requires inspection")
+        raise AdmissionError("worker_exists")
     check_queue(path)
+
+
+def readiness(path, image):
+    try:
+        admit(path, image, docker_timeout=1)
+        return "ready"
+    except AdmissionError as exc:
+        return str(exc)
+    except subprocess.CalledProcessError:
+        return "docker_unavailable"
+    except (ValueError, OSError, sqlite3.Error, subprocess.SubprocessError):
+        return "unavailable"
 
 
 def execute(path, uid, gid, image):

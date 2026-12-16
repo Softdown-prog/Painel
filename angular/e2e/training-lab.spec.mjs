@@ -95,7 +95,7 @@ test('training submission: explicit confirmation, lost response, reload and reco
 });
 
 test('worker control: explicit start, gateway loss, reload and durable receipt without duplicate POST',async({page})=>{
- let request=null,readable=false,posts=0,finished=false;
+ let request=null,readable=false,posts=0,finished=false,preflight='queue_empty';
  const now='2026-12-10T20:00:00Z';
  const snapshot={source:'dataset-forge',observedAt:now,jobs:[],jobCount:0,datasets:[],datasetCount:0,models:[],modelCount:0,invalidCount:0};
  const receipt=()=>({id:request.id,status:finished?'finished':'running',updated:now});
@@ -104,6 +104,7 @@ test('worker control: explicit start, gateway loss, reload and durable receipt w
   let status=200,body;
   if(path==='/session')body={authenticated:true,setupRequired:false};
   else if(path==='/training/dataset-forge')body=snapshot;
+  else if(path==='/training/dataset-forge/worker/preflight'&&req.method()==='GET')body={readiness:preflight};
   else if(path==='/training/dataset-forge/worker'&&req.method()==='POST'){posts++;request=req.postDataJSON();status=502;body={error:'gateway'};}
   else if(path==='/training/dataset-forge/worker'&&req.method()==='GET')body={latest:request&&readable?receipt():null,receipt:request&&readable?receipt():null};
   else if(request&&path==='/training/dataset-forge/worker/'+request.id){if(readable)body={latest:receipt(),receipt:receipt()};else{status=503;body={error:'offline'};}}
@@ -113,6 +114,13 @@ test('worker control: explicit start, gateway loss, reload and durable receipt w
  await page.goto('/angular/#training');
  const worker=page.getByRole('region',{name:'Executor de treinamento'});
  const prepare=worker.getByRole('button',{name:'Preparar início do container'});
+ const check=worker.getByRole('button',{name:'Verificar se pode iniciar'});
+ await expect(prepare).toBeDisabled();
+ await check.click();
+ await expect(worker.getByText('A fila está vazia.',{exact:false})).toBeVisible();
+ await expect(prepare).toBeDisabled();
+ expect(posts).toBe(0);
+ preflight='ready';await check.click();
  await expect(prepare).toBeEnabled();
  await prepare.click();
  expect(posts).toBe(0);
@@ -128,6 +136,8 @@ test('worker control: explicit start, gateway loss, reload and durable receipt w
  await expect(prepare).toBeDisabled();
  finished=true;await worker.getByRole('button',{name:'Consultar executor'}).click();
  await expect(worker.getByRole('status')).toHaveText('Invocação encerrada; confira a fila',{timeout:10000});
+ await expect(prepare).toBeDisabled();
+ await check.click();
  await expect(prepare).toBeEnabled();
  expect(posts).toBe(1);
 });

@@ -17,3 +17,16 @@ test('worker route is disabled by default configuration, accepts only typed conf
  await handleTrainingWorker(req,res,send,parse,true,async()=>{throw Error('private');});assert.equal(status,503);assert.equal(body.code,'worker_unavailable');
  await handleTrainingWorker({...req,method:'DELETE'},res,send,parse,true,invoke);assert.equal(status,405);
 });
+
+test('preflight is read-only and projects only recognized readiness',async()=>{
+ let status,body;const calls=[];const res={setHeader(){}}, send=(_r,s,b)=>{status=s;body=b;};
+ const req={url:'/training/dataset-forge/worker/preflight',method:'GET'};
+ const unexpectedBody=()=>{throw Error('preflight must not parse a body');};
+ const invoke=async command=>{calls.push(command);return {readiness:'queue_empty',privatePath:'/private'};};
+ await handleTrainingWorker(req,res,send,unexpectedBody,true,invoke);
+ assert.equal(status,200);assert.deepEqual(body,{readiness:'queue_empty'});assert.deepEqual(calls,[{op:'preflight'}]);
+ await handleTrainingWorker({...req,method:'POST'},res,send,unexpectedBody,true,invoke);
+ assert.equal(status,405);assert.equal(calls.length,1);
+ await handleTrainingWorker(req,res,send,unexpectedBody,true,async()=>({readiness:'/private'}));
+ assert.deepEqual(body,{readiness:'unavailable'});
+});

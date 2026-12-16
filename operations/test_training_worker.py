@@ -71,5 +71,5 @@ class WorkerTests(unittest.TestCase):
             self.assertEqual(original, db.read_bytes())
             with sqlite3.connect(db) as conn:
                 conn.execute("UPDATE jobs SET status='completed'")
-            with self.assertRaisesRegex(ValueError, "no queued"):
+            with self.assertRaisesRegex(ValueError, "queue_empty"):
                 w.check_queue(root)
