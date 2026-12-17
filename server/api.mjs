@@ -26,7 +26,7 @@ import {handleTrainingMetrics} from './training-metrics.ts';
 import {handleTrainingWorker} from './training-worker.ts';
 import {handleTrainingLab} from './training-lab.ts';
 import { readFileSync, writeFileSync, renameSync, unlinkSync, mkdirSync, existsSync, statfsSync } from 'node:fs';
-import { randomBytes, scryptSync, timingSafeEqual } from 'node:crypto';
+import { createHash, randomBytes, scryptSync, timingSafeEqual } from 'node:crypto';
 import { totalmem, freemem, loadavg, cpus } from 'node:os';
 import { nativeRuntime } from './native-runtime.mjs';
 import { readResourceHistory, startResourceHistoryMonitor } from './resource-history.ts';
@@ -41,7 +41,35 @@ const adminFile = join(dataDir, 'admin.json');
 const setupFile = join(dataDir, 'setup-token');
 if (!existsSync(adminFile) && !existsSync(setupFile)) writeFileSync(setupFile, randomBytes(32).toString('hex') + '\n', { mode: 0o600, flag: 'wx' });
 
-const sessions = new Map();
+const sessionsFile = join(dataDir, 'admin-sessions.json');
+// Keep the existing absolute lifetime; no inactivity timeout is applied.
+const sessionLifetimeSeconds = 12 * 60 * 60;
+function sessionDigest(token) {
+  return createHash('sha256').update(token).digest('hex');
+}
+function readSessions() {
+  try {
+    const value = JSON.parse(readFileSync(sessionsFile, 'utf8'));
+    const generation = JSON.parse(readFileSync(adminFile, 'utf8')).salt;
+    if (typeof generation !== 'string' || value?.generation !== generation || !Array.isArray(value.entries)) return new Map();
+    const now = Date.now();
+    return new Map(value.entries.filter(entry => Array.isArray(entry) && entry.length === 2 &&
+      typeof entry[0] === 'string' && /^[a-f0-9]{64}$/.test(entry[0]) &&
+      Number.isSafeInteger(entry[1]) && entry[1] > now));
+  } catch (error) {
+    if (error.code === 'ENOENT') return new Map();
+    throw error;
+  }
+}
+function writeSessions(entries, generation) {
+  const tmp = sessionsFile + '.' + randomBytes(8).toString('hex') + '.tmp';
+  try {
+    writeFileSync(tmp, JSON.stringify({ generation, entries: [...entries] }), { mode: 0o600, flag: 'wx' });
+    renameSync(tmp, sessionsFile);
+  } finally {
+    try { unlinkSync(tmp); } catch (error) { if (error.code !== 'ENOENT') throw error; }
+  }
+}
 const failures = new Map();
 const agentOperations=new AgentOperations({dataDir,bridge:agentBridge,
  inventory:async()=>{const data=await dockerJson('/containers/json?all=1&view=inventory');
@@ -103,12 +131,7 @@ function hashPassword(password, salt = randomBytes(24).toString('hex')) {
 function session(req) {
   const cookie = req.headers.cookie || '';
   const token = /(?:^|;\s*)panel_session=([a-f0-9]{64})(?:;|$)/.exec(cookie)?.[1];
-  const expires = token && sessions.get(token);
-  if (!expires || expires < Date.now()) {
-    if (token) sessions.delete(token);
-    return false;
-  }
-  return true;
+  return Boolean(token && readSessions().has(sessionDigest(token)));
 }
 function cookie(value, age) { return `panel_session=${value}; Path=/api; HttpOnly; Secure; SameSite=Strict; Max-Age=${age}`; }
 function clientIp(req) { return String(req.headers['cf-connecting-ip'] || req.socket.remoteAddress || 'unknown').slice(0, 128); }
@@ -205,12 +228,17 @@ async function handler(req, res) {
     if (input.username !== admin.username || !equal(candidate, admin.hash)) { failed(ip); return send(res, 401, { error: 'Usuário ou senha inválidos' }); }
     failures.delete(ip);
     const token = randomBytes(32).toString('hex');
-    sessions.set(token, Date.now() + 12 * 60 * 60_000);
-    return send(res, 200, { ok: true, legacySoftload: legacyEntries.length > 0 }, { 'set-cookie': cookie(token, 43200) });
+    const sessions = readSessions();
+    sessions.set(sessionDigest(token), Date.now() + sessionLifetimeSeconds * 1000);
+    writeSessions(sessions, admin.salt);
+    return send(res, 200, { ok: true, legacySoftload: legacyEntries.length > 0 }, { 'set-cookie': cookie(token, sessionLifetimeSeconds) });
   }
   if (path === '/logout' && req.method === 'POST') {
     const token = /(?:^|;\s*)panel_session=([a-f0-9]{64})(?:;|$)/.exec(req.headers.cookie || '')?.[1];
-    if (token) sessions.delete(token);
+    const sessions = token && readSessions();
+    if (sessions && sessions.delete(sessionDigest(token))) {
+      writeSessions(sessions, JSON.parse(readFileSync(adminFile, 'utf8')).salt);
+    }
     return send(res, 200, { ok: true }, { 'set-cookie': cookie('', 0) });
   }
   if (!session(req)) return send(res, 401, { error: 'Sessão necessária' });
@@ -264,7 +292,7 @@ async function handler(req, res) {
     const tmp = `${adminFile}.${process.pid}.tmp`;
     writeFileSync(tmp, JSON.stringify(updated), { mode: 0o600, flag: 'wx' });
     renameSync(tmp, adminFile);
-    sessions.clear();
+    // Rotating the password salt invalidates every persisted session.
     console.log(`Administrator password changed from ${ip}`);
     return send(res, 200, { ok: true }, { 'set-cookie': cookie('', 0) });
   }

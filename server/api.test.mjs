@@ -20,11 +20,12 @@ test('setup, login, session and logout require the edge key', async () => {
   const keyPath = join(dir, 'edge-key');
   writeFileSync(keyPath, key);
   const port = await freePort();
-  const child = spawn(process.execPath, ['--experimental-strip-types', join(import.meta.dirname, 'api.mjs')], {
+  const startApi = () => spawn(process.execPath, ['--experimental-strip-types', join(import.meta.dirname, 'api.mjs')], {
     env: { ...process.env, PORT: String(port), PANEL_DATA_DIR: dir, PANEL_EDGE_KEY_FILE: keyPath,
       PANEL_RELEASE_SHA: 'c'.repeat(40) },
     stdio: ['ignore', 'pipe', 'pipe']
   });
+  let child = startApi();
   const request = async (path, method = 'GET', data, edge = key, cookie = '') => {
     const response = await fetch(`http://127.0.0.1:${port}${path}`, {
       method,
@@ -33,11 +34,22 @@ test('setup, login, session and logout require the edge key', async () => {
     });
     return { response, data: await response.json() };
   };
-  try {
+  const waitForApi = async () => {
     for (let attempt = 0; attempt < 50; attempt++) {
-      try { await request('/session'); break; }
+      try { return await request('/session'); }
       catch { await new Promise(resolve => setTimeout(resolve, 50)); }
     }
+    throw new Error('Panel API did not start');
+  };
+  const restartApi = async () => {
+    const exited = new Promise(resolve => child.once('exit', resolve));
+    child.kill();
+    await exited;
+    child = startApi();
+    await waitForApi();
+  };
+  try {
+    await waitForApi();
     assert.equal((await request('/session', 'GET', undefined, 'wrong')).response.status, 404);
     assert.equal((await request('/session')).data.setupRequired, true);
     assert.equal((await request('/setup', 'POST', { setupToken: 'wrong', password: 'A long password!123' })).response.status, 403);
@@ -48,6 +60,8 @@ test('setup, login, session and logout require the edge key', async () => {
     const login = await request('/login', 'POST', { username: 'admin', password: 'A long password!123' });
     assert.equal(login.response.status, 200);
     const cookie = login.response.headers.get('set-cookie').split(';')[0];
+    assert.ok(!readFileSync(join(dir, 'admin-sessions.json'), 'utf8').includes(cookie.split('=')[1]));
+    await restartApi();
     const runtimeVersion=await request('/panel-version','GET',undefined,key,cookie);
     assert.equal(runtimeVersion.response.status,200);
     assert.deepEqual(runtimeVersion.data.current,{state:'running',revision:'c'.repeat(40)});
@@ -90,7 +104,15 @@ test('setup, login, session and logout require the edge key', async () => {
     assert.equal((await request('/login', 'POST', { username: 'admin', password: 'A long password!123' })).response.status, 401);
     const nextLogin = await request('/login', 'POST', { username: 'admin', password: 'Even longer password 456' });
     const nextCookie = nextLogin.response.headers.get('set-cookie').split(';')[0];
+    const persisted = join(dir, 'admin-sessions.json');
+    const activeSessions = readFileSync(persisted, 'utf8');
+    const expired = JSON.parse(activeSessions);
+    expired.entries[0][1] = Date.now() - 1;
+    writeFileSync(persisted, JSON.stringify(expired));
+    assert.equal((await request('/session', 'GET', undefined, key, nextCookie)).data.authenticated, false);
+    writeFileSync(persisted, activeSessions);
     assert.equal((await request('/logout', 'POST', undefined, key, nextCookie)).response.status, 200);
+    await restartApi();
     assert.equal((await request('/session', 'GET', undefined, key, nextCookie)).data.authenticated, false);
   } finally {
     child.kill();

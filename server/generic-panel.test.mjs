@@ -84,7 +84,7 @@ test('generic API boots, authenticates and preserves projects without Softload f
     const admin = readFileSync(join(dir, 'admin.json'), 'utf8');
     await api.close();api = await launch(dir, '1');
     const session = (await api.call('/session', 'GET', undefined, cookie)).data;
-    assert.equal(session.setupRequired, false);assert.equal(session.authenticated, false);assert.equal(session.legacySoftload, true);
+    assert.equal(session.setupRequired, false);assert.equal(session.authenticated, true);assert.equal(session.legacySoftload, true);
     assert.equal(readFileSync(join(dir, 'admin.json'), 'utf8'), admin);
     const next = await api.call('/login', 'POST', {username: 'admin', password});
     assert.equal(next.status, 200);assert.equal(next.data.legacySoftload, true);
