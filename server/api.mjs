@@ -135,17 +135,18 @@ function session(req) {
 }
 function cookie(value, age) { return `panel_session=${value}; Path=/api; HttpOnly; Secure; SameSite=Strict; Max-Age=${age}`; }
 function clientIp(req) { return String(req.headers['cf-connecting-ip'] || req.socket.remoteAddress || 'unknown').slice(0, 128); }
-function blocked(ip) { const item = failures.get(ip); return Boolean(item && item.until > Date.now()); }
+function retrySeconds(ip) {
+  return Math.max(0, Math.ceil(((failures.get(ip)?.until ?? 0) - Date.now()) / 1000));
+}
+function blocked(ip) { return retrySeconds(ip) > 0; }
 function failed(ip) {
   const now = Date.now();
   const item = failures.get(ip) || { count: 0, until: 0, last: now };
-  // Isolated typos must not accumulate forever: forget a counter that never
-  // reached the lockout once 15 minutes passed without another failure.
-  // A lockout already in force (count >= 5) is deliberately left untouched.
-  if (item.count < 5 && now - (item.last || 0) > 15 * 60_000) item.count = 0;
-  item.count += 1;
+  // Forget inactive streaks and increase only the delay between repeated failures.
+  if (now - item.last > 15 * 60_000) item.count = 0;
+  item.count = Math.min(9, item.count + 1);
   item.last = now;
-  if (item.count >= 5) item.until = now + 15 * 60_000;
+  if (item.count >= 5) item.until = now + 1000 * Math.min(60, 5 * 2 ** (item.count - 5));
   failures.set(ip, item);
 }
 function docker(path, method = 'GET') {
@@ -221,7 +222,9 @@ async function handler(req, res) {
   }
   if (path === '/login' && req.method === 'POST') {
     if (!existsSync(adminFile)) return send(res, 409, { error: 'Configuração inicial necessária' });
-    if (blocked(ip)) return send(res, 429, { error: 'Tente novamente em 15 minutos' });
+    const retry = retrySeconds(ip);
+    if (retry) return send(res, 429, { error: `Tente novamente em ${retry} segundos` },
+      { 'retry-after': String(retry) });
     const input = await body(req);
     const admin = JSON.parse(readFileSync(adminFile, 'utf8'));
     const candidate = typeof input.password === 'string' && input.password.length <= 256 ? hashPassword(input.password, admin.salt).hash : '';

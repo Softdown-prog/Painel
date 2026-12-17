@@ -26,10 +26,10 @@ test('setup, login, session and logout require the edge key', async () => {
     stdio: ['ignore', 'pipe', 'pipe']
   });
   let child = startApi();
-  const request = async (path, method = 'GET', data, edge = key, cookie = '') => {
+  const request = async (path, method = 'GET', data, edge = key, cookie = '', ip = '') => {
     const response = await fetch(`http://127.0.0.1:${port}${path}`, {
       method,
-      headers: { 'x-panel-edge-key': edge, 'content-type': 'application/json', cookie },
+      headers: { 'x-panel-edge-key': edge, 'content-type': 'application/json', cookie, ...(ip ? { 'cf-connecting-ip': ip } : {}) },
       body: data ? JSON.stringify(data) : undefined
     });
     return { response, data: await response.json() };
@@ -57,6 +57,14 @@ test('setup, login, session and logout require the edge key', async () => {
     assert.equal((await request('/setup', 'POST', { setupToken, password: 'A long password!123' })).response.status, 201);
     assert.equal((await request('/setup', 'POST', { setupToken, password: 'another long password' })).response.status, 409);
     assert.equal((await request('/login', 'POST', { username: 'admin', password: 'wrong' })).response.status, 401);
+    const limited = '192.0.2.15';
+    for (let i = 0; i < 5; i++)
+      assert.equal((await request('/login', 'POST', { username: 'admin', password: 'wrong' }, key, '', limited)).response.status, 401);
+    const retry = await request('/login', 'POST', { username: 'admin', password: 'wrong' }, key, '', limited);
+    assert.equal(retry.response.status, 429);
+    assert.ok(Number(retry.response.headers.get('retry-after')) > 0);
+    assert.ok(Number(retry.response.headers.get('retry-after')) <= 5);
+    assert.match(retry.data.error, /segundos/);
     const login = await request('/login', 'POST', { username: 'admin', password: 'A long password!123' });
     assert.equal(login.response.status, 200);
     const cookie = login.response.headers.get('set-cookie').split(';')[0];
