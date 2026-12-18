@@ -29,6 +29,15 @@ class ReceiptRecovery(unittest.TestCase):
             self.assertEqual(client.execute_ssh(['ssh'], self.payload), failure)
         run.assert_called_once()
 
+    def test_a7_pre_receipt_rejection_is_distinguished_without_disclosure(self):
+        payload = dict(self.payload, operation='a7_training')
+        response = self.response(1, {'exitCode': 1, 'error': 'ValueError: request rejected'})
+        response.stderr = 'do-not-publish'
+        with patch.object(client.subprocess, 'run', return_value=response):
+            result = client.execute_ssh(['ssh'], payload)
+        self.assertEqual(result['brokerCategory'], 'request_rejected_before_receipt')
+        self.assertNotIn('do-not-publish', json.dumps(result))
+
     def test_complete_authenticated_receipt_survives_missing_ssh_exit_status(self):
         with patch.object(client.subprocess, 'run', return_value=self.response(255)) as run:
             self.assertEqual(client.execute_ssh(['ssh'], self.payload)['exitCode'], 0)

@@ -86,6 +86,12 @@ def execute_ssh(command, payload):
             result = json.loads(process.stdout)
             if isinstance(result, dict) and result.get('id') == payload['id'] and type(result.get('exitCode')) is int:
                 return result
+            if (payload.get('operation') == 'a7_training' and process.returncode == 1
+                    and result == {'exitCode': 1, 'error': 'ValueError: request rejected'}):
+                # SSH returned the broker's exact pre-receipt rejection. Not a
+                # confirmed run, and not a transport or training failure.
+                return {'exitCode': 1, 'brokerCategory': 'request_rejected_before_receipt',
+                        'diagnosticHint': 'Check the installed A7 operation allowlist and host policy.'}
         except (ValueError, TypeError):
             pass
         category = ssh_failure_category(process.stderr, process.returncode)
