@@ -85,6 +85,14 @@ def validate_claims(claims, policy, project, operation, now=None):
             or claims.get('event_name') != 'issues'
             or claims.get('workflow_ref') != 'Softdown-prog/Painel/.github/workflows/vps-command.yml@refs/heads/main'):
             raise ValueError('ChatGPT workspace requires authorized owner issue and root policy')
+    if operation == 'a7_training':
+        gate = policy.get('a7_training') or {}
+        if (project != 'infrastructure' or claims.get('repository') != 'Softdown-prog/Painel'
+            or claims.get('ref') != 'refs/heads/main' or gate.get('enabled') is not True
+            or str(claims.get('actor_id')) not in gate.get('actor_ids', [])
+            or claims.get('event_name') not in ('issues', 'workflow_dispatch')
+            or claims.get('workflow_ref') != 'Softdown-prog/Painel/.github/workflows/vps-command.yml@refs/heads/main'):
+            raise ValueError('A7 training bridge requires the approved workflow, owner and host policy')
     if operation == 'sac_worker':
         gate = policy.get('sac_worker') or {}
         if (project != 'infrastructure' or claims.get('repository') != 'Softdown-prog/Painel'
@@ -236,6 +244,9 @@ def main():
         elif operation == 'workspace':
             from chatgpt_workspace import run_workspace
             result.update(run_workspace(policy, args))
+        elif operation == 'a7_training':
+            from a7_training import run_a7_training
+            result.update(run_a7_training(policy, args))
         elif operation == 'sac_worker':
             from sac_worker import query_sac_worker
             result.update(query_sac_worker(policy, args))

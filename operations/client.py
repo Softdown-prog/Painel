@@ -136,6 +136,8 @@ def main():
         args = json.loads(raw)
         if not isinstance(args, dict):
             raise ValueError('ChatGPT workspace request must be a JSON object')
+    elif operation == 'a7_training':
+        args = {'action': os.environ.get('VPS_A7_ACTION', '')}
     elif operation == 'sac_worker':
         action = os.environ.get('VPS_SAC_ACTION', '')
         if action == 'job':

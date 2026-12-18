@@ -25,6 +25,19 @@ class Authorization(unittest.TestCase):
     def test_trusted_identity_readonly_inventory(self):
         self.assertEqual(receiver.validate_claims(claims(), POLICY, 'infrastructure', 'inventory')['name'], 'Softdown-prog/Painel')
 
+    def test_a7_training_requires_exact_identity_and_explicit_host_activation(self):
+        policy = copy.deepcopy(POLICY)
+        policy['repositories']['1433232532']['operations'].append('a7_training')
+        with self.assertRaises(ValueError):
+            receiver.validate_claims(claims(), policy, 'infrastructure', 'a7_training')
+        policy['a7_training'] = {'enabled': True, 'actor_ids': ['189416996']}
+        self.assertTrue(receiver.validate_claims(
+            dict(claims(), event_name='issues'), policy, 'infrastructure', 'a7_training'))
+        for change in ({'actor_id': '1'}, {'event_name': 'push'},
+                       {'workflow_ref': 'Softdown-prog/Painel/.github/workflows/deploy-vps.yml@refs/heads/main'}):
+            with self.assertRaises(ValueError):
+                receiver.validate_claims(dict(claims(), **change), policy, 'infrastructure', 'a7_training')
+
     def test_rejects_prs_other_refs_actors_workflows_and_repositories(self):
         for field, value in [('event_name', 'pull_request'), ('ref', 'refs/heads/feature'), ('actor_id', '1'),
                              ('repository_id', '1'), ('repository', 'evil/Painel'), ('aud', 'evil'),
