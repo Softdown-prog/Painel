@@ -328,3 +328,7 @@ A verificação de produção exige SHA no Cloudflare Pages e teste do bundle An
 ### Projetos GitHub na interface Angular
 
 Na tela principal do Painel, toque em **☰ → Projetos GitHub**. O Angular permite vincular repositórios da conta autorizada, consultar as execuções e solicitar o workflow configurado mediante confirmação. O token permanece na API da VPS. Para ver todos os jobs, use a aba **Deploys**. O endereço antigo `/#projects` abre esta mesma tela; ferramentas ainda não migradas permanecem no menu de compatibilidade.
+
+## Contato para licenciamento
+
+Para consultas sobre licenciamento de materiais de titularidade da Softdown, escreva para **softloady@gmail.com**. As licenças e permissões existentes permanecem inalteradas.
